@@ -1,0 +1,7 @@
+aws_region        = "ap-northeast-2"
+name              = "team01-iac"
+vpc_cidr          = "10.61.0.0/16"
+allowed_http_cidr = "198.51.100.10/32"
+image_uri         = "123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/sesac-team01@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+db_secret_arn     = "arn:aws:secretsmanager:ap-northeast-2:123456789012:secret:sesac-team01-db-REPLACE"
+initialize_db = true
