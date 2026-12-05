@@ -1,0 +1,30 @@
+name: "02 · Docker lab checks"
+
+on:
+  pull_request:
+    branches: [main, "work/day1-infra-lab"]
+    paths:
+      - ".dockerignore"
+      - ".github/workflows/verify-docker-lab.yml"
+      - "backend/**"
+      - "frontend/**"
+      - "labs/01-ec2/postgres/schema.sql"
+      - "labs/02-docker/**"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Check Dockerfile, Jib, and Compose with PostgreSQL
+        run: bash labs/02-docker/smoke.sh
