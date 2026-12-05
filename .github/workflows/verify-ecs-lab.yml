@@ -1,0 +1,44 @@
+name: "03 · ECS lab checks"
+
+on:
+  pull_request:
+    branches: [main, "work/day2-docker-lab"]
+    paths:
+      - ".github/workflows/verify-ecs-lab.yml"
+      - ".github/workflows/deploy-ecs-lab.yml"
+      - "labs/01-ec2/postgres/schema.sql"
+      - "labs/03-ecs/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Check ECS inputs and shell scripts
+        run: |
+          python3 -B -m unittest discover -s labs/03-ecs/scripts -p 'test_*.py'
+          for file in labs/03-ecs/scripts/*.sh; do bash -n "$file"; done
+      - name: Set up Terraform and verify release checksum
+        run: |
+          version=1.12.2
+          base="https://releases.hashicorp.com/terraform/$version"
+          file="terraform_${version}_linux_amd64.zip"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$file"
+          curl -fsSLO "$base/terraform_${version}_SHA256SUMS"
+          awk -v file="$file" '$2 == file' "terraform_${version}_SHA256SUMS" | sha256sum -c -
+          unzip -oq "$file" terraform
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Check Terraform without AWS credentials
+        working-directory: labs/03-ecs/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test

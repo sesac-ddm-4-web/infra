@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export AWS_REGION='__AWS_REGION__'
+secret_arn='__DB_SECRET_ARN__'
+cidr='__VPC_CIDR__'
+
+# No database password is part of rendered user data or Terraform state.
+DB_APP_PASSWORD=''
+for _ in {1..8}; do
+  if DB_APP_PASSWORD=$(aws secretsmanager get-secret-value --secret-id "$secret_arn" --query SecretString --output text); then
+    break
+  fi
+  sleep 5
+done
+[[ "$DB_APP_PASSWORD" =~ ^[A-Za-z0-9]{16,128}$ ]] || { echo 'The lab secret must be a plain 16–128 character alphanumeric string' >&2; exit 1; }
+export DB_APP_PASSWORD
+
+dnf install -y postgresql16-server postgresql16
+if [[ ! -e /var/lib/pgsql/data/PG_VERSION ]]; then
+  postgresql-setup --initdb --unit postgresql
+fi
+systemctl enable --now postgresql
+
+runuser -u postgres --preserve-environment -- psql -v ON_ERROR_STOP=1 <<'SESAC_DB'
+\getenv app_password DB_APP_PASSWORD
+SET password_encryption = 'scram-sha-256';
+SELECT 'CREATE ROLE sesac_app LOGIN' WHERE NOT EXISTS (
+  SELECT 1 FROM pg_roles WHERE rolname = 'sesac_app'
+)\gexec
+ALTER ROLE sesac_app LOGIN PASSWORD :'app_password';
+SELECT 'CREATE DATABASE sesac_lab' WHERE NOT EXISTS (
+  SELECT 1 FROM pg_database WHERE datname = 'sesac_lab'
+)\gexec
+SESAC_DB
+unset DB_APP_PASSWORD
+
+runuser -u postgres -- psql -d sesac_lab -v ON_ERROR_STOP=1 <<'SESAC_SCHEMA'
+__SCHEMA_SQL__
+SESAC_SCHEMA
+
+# Only private VPC addresses reach PostgreSQL, and the DB security group
+# further limits 5432/tcp to the ECS task security group.
+runuser -u postgres -- psql -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET listen_addresses TO '*'"
+hba=$(runuser -u postgres -- psql -Atqc 'show hba_file')
+rule="host sesac_lab sesac_app $cidr scram-sha-256"
+grep -Fxq "$rule" "$hba" || printf '\n%s\n' "$rule" >> "$hba"
+systemctl restart postgresql

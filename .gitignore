@@ -5,3 +5,9 @@ backend/src/main/resources/version.txt
 .DS_Store
 .env
 .env.*
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
