@@ -10,12 +10,17 @@ output "ecs_service" {
   value = aws_ecs_service.app.name
 }
 
-output "db_instance_id" {
-  value = aws_instance.db.id
+output "db_endpoint" {
+  value = aws_db_instance.postgres.address
 }
 
-output "db_private_ip" {
-  value = aws_instance.db.private_ip
+output "db_admin_secret_arn" {
+  value = aws_db_instance.postgres.master_user_secret[0].secret_arn
+}
+
+output "ecs_asg" {
+  description = "Find an online ECS host to use as the SSM bootstrap tunnel."
+  value       = aws_autoscaling_group.ecs.name
 }
 
 output "log_group" {

@@ -14,6 +14,7 @@ REGION = r"[a-z]{2}-[a-z]+-[0-9]+"
 SECRET = rf"arn:aws:secretsmanager:{REGION}:[0-9]{{12}}:secret:[A-Za-z0-9/_+=.@-]+"
 IMAGE = rf"[0-9]{{12}}\.dkr\.ecr\.{REGION}\.amazonaws\.com/[a-z0-9/._-]+@sha256:[a-f0-9]{{64}}"
 PRIVATE_V4 = [ipaddress.IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+RDS_HOST = r"[a-z0-9.-]+\.rds\.amazonaws\.com"
 
 
 def setting(env, name, pattern=None):
@@ -26,8 +27,8 @@ def setting(env, name, pattern=None):
 def task_definition(launch, profile, env):
     if launch not in ("ec2", "fargate"):
         raise ValueError("Launch type must be ec2 or fargate")
-    if profile not in ("stateless", "postgres"):
-        raise ValueError("Profile must be stateless or postgres")
+    if profile not in ("stateless", "postgres", "rds"):
+        raise ValueError("Profile must be stateless, postgres, or rds")
     region = setting(env, "AWS_REGION", REGION)
     app = json.loads((LAB / "task-container.json").read_text())
     app["image"] = setting(env, "IMAGE_URI", IMAGE)
@@ -43,10 +44,18 @@ def task_definition(launch, profile, env):
         host = ipaddress.IPv4Address(setting(env, "DB_PRIVATE_IP"))
         if not any(host in block for block in PRIVATE_V4):
             raise ValueError("DB_PRIVATE_IP must be a private IPv4 address")
+        jdbc_url = f"jdbc:postgresql://{host}:5432/sesac_lab?connectTimeout=3&socketTimeout=5"
+    elif profile == "rds":
+        host = setting(env, "RDS_ENDPOINT", RDS_HOST)
+        jdbc_url = (
+            f"jdbc:postgresql://{host}:5432/sesac_lab?"
+            "connectTimeout=3&socketTimeout=5&sslmode=verify-full&sslrootcert=/opt/rds/ca.pem"
+        )
+    if profile != "stateless":
         secret = setting(env, "DB_SECRET_ARN", SECRET)
         app["environment"] = [
             {"name": "SPRING_PROFILES_ACTIVE", "value": "postgres"},
-            {"name": "DB_URL", "value": f"jdbc:postgresql://{host}:5432/sesac_lab?connectTimeout=3&socketTimeout=5"},
+            {"name": "DB_URL", "value": jdbc_url},
             {"name": "DB_USER", "value": "sesac_app"},
         ]
         app["secrets"] = [{"name": "DB_PASSWORD", "valueFrom": secret}]
@@ -82,7 +91,7 @@ def main():
     sub = parser.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("task")
     t.add_argument("launch", choices=["ec2", "fargate"])
-    t.add_argument("profile", choices=["stateless", "postgres"])
+    t.add_argument("profile", choices=["stateless", "postgres", "rds"])
     sub.add_parser("db-user-data")
     args = parser.parse_args()
     try:

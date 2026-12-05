@@ -10,6 +10,7 @@ ENV = {
     "TASK_FAMILY": "sesac-test",
     "TASK_EXECUTION_ROLE_ARN": "arn:aws:iam::123456789012:role/sesac-test",
     "DB_PRIVATE_IP": "10.60.32.50",
+    "RDS_ENDPOINT": "sesac-test.abcdef.ap-northeast-2.rds.amazonaws.com",
     "DB_SECRET_ARN": "arn:aws:secretsmanager:ap-northeast-2:123456789012:secret:sesac-test-ABC123",
     "VPC_CIDR": "10.60.0.0/16",
 }
@@ -27,17 +28,26 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("secrets", app)
         self.assertNotIn("environment", app)
 
-    def test_fargate_uses_same_image_and_db_with_an_arn_instead_of_password(self):
-        ec2 = task_definition("ec2", "postgres", ENV)
-        fargate = task_definition("fargate", "postgres", ENV)
+    def test_fargate_uses_same_rds_image_and_credentials_as_ec2(self):
+        ec2 = task_definition("ec2", "rds", ENV)
+        fargate = task_definition("fargate", "rds", ENV)
         self.assertEqual(fargate["requiresCompatibilities"], ["FARGATE"])
         self.assertEqual(fargate["containerDefinitions"], ec2["containerDefinitions"])
         app = fargate["containerDefinitions"][0]
         env = {entry["name"]: entry["value"] for entry in app["environment"]}
-        self.assertIn("10.60.32.50:5432/sesac_lab", env["DB_URL"])
+        self.assertIn(f'{ENV["RDS_ENDPOINT"]}:5432/sesac_lab', env["DB_URL"])
+        self.assertIn("sslmode=verify-full&sslrootcert=/opt/rds/ca.pem", env["DB_URL"])
         self.assertNotIn("DB_PASSWORD", env)
         self.assertEqual(app["secrets"], [{"name": "DB_PASSWORD", "valueFrom": ENV["DB_SECRET_ARN"]}])
         self.assertEqual((fargate["cpu"], fargate["memory"]), ("512", "1024"))
+
+    def test_ec2_db_keeps_its_private_ip_and_rds_requires_a_hostname(self):
+        app = task_definition("ec2", "postgres", ENV)["containerDefinitions"][0]
+        env = {entry["name"]: entry["value"] for entry in app["environment"]}
+        self.assertIn("10.60.32.50:5432/sesac_lab", env["DB_URL"])
+        self.assertNotIn("sslrootcert", env["DB_URL"])
+        with self.assertRaises(ValueError):
+            task_definition("ec2", "rds", ENV | {"RDS_ENDPOINT": "10.60.32.50"})
 
     def test_rejects_floating_tags_and_public_db_endpoints(self):
         for changes in ({"IMAGE_URI": ENV["IMAGE_URI"].split("@")[0] + ":latest"}, {"DB_PRIVATE_IP": "8.8.8.8"}):

@@ -57,7 +57,13 @@ variable "ecs_instance_type" {
   default = "t3.medium"
 }
 
-variable "db_instance_type" {
+variable "rds_instance_class" {
   type    = string
-  default = "t3.small"
+  default = "db.t4g.micro"
+}
+
+variable "initialize_db" {
+  description = "Allow a temporary ECS-host SSM tunnel and keep app tasks at zero. Set false after preparing the database."
+  type        = bool
+  default     = true
 }

@@ -27,25 +27,22 @@ locals {
 }
 
 resource "aws_iam_role" "infra_host" {
-  for_each           = toset(["ecs", "db"])
-  name               = "${var.name}-${each.key}-host"
+  name               = "${var.name}-ecs-host"
   assume_role_policy = local.trust_ec2
 }
 
 resource "aws_iam_instance_profile" "host" {
-  for_each = aws_iam_role.infra_host
-  name     = each.value.name
-  role     = each.value.name
+  name = aws_iam_role.infra_host.name
+  role = aws_iam_role.infra_host.name
 }
 
 resource "aws_iam_role_policy_attachment" "ssm" {
-  for_each   = aws_iam_role.infra_host
-  role       = each.value.name
+  role       = aws_iam_role.infra_host.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_host" {
-  role       = aws_iam_role.infra_host["ecs"].name
+  role       = aws_iam_role.infra_host.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role"
 }
 
@@ -60,11 +57,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 }
 
 resource "aws_iam_role_policy" "db_secret" {
-  for_each = {
-    bootstrap = aws_iam_role.infra_host["db"].name
-    task      = aws_iam_role.execution.name
-  }
   name   = "read-lab-db-secret"
-  role   = each.value
+  role   = aws_iam_role.execution.name
   policy = local.db_secret_policy
 }

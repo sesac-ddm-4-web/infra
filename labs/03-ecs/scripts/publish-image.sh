@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")/../../.." && pwd)
 cd "$root"
 
 # A SHA tag must describe the actual source in the build context.
-if [[ -n "$(git status --porcelain --untracked-files=normal -- backend frontend labs/02-docker/Dockerfile .dockerignore)" ]]; then
+if [[ -n "$(git status --porcelain --untracked-files=normal -- backend frontend labs/03-ecs/Dockerfile .dockerignore)" ]]; then
   echo 'Commit application and image changes before publishing.' >&2
   exit 2
 fi
@@ -22,7 +22,7 @@ fi
 if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
   aws ecr get-login-password | docker login --username AWS --password-stdin "${uri%%/*}" >&2
   # Both the EC2 capacity and Fargate task practice use Linux x86_64 for consistency.
-  docker build --platform linux/amd64 -f labs/02-docker/Dockerfile \
+  docker build --platform linux/amd64 -f labs/03-ecs/Dockerfile \
     --build-arg "APP_REVISION=$sha" -t "$uri:$sha" . >&2
   docker push "$uri:$sha" >&2
   digest=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids "imageTag=$sha" --query 'imageDetails[0].imageDigest' --output text)

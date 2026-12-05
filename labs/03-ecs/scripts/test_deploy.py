@@ -37,7 +37,7 @@ class DeployTest(unittest.TestCase):
             aws.write_text(FAKE_AWS)
             aws.chmod(0o755)
             result = subprocess.run(
-                ["bash", str(SCRIPT), "fargate", "postgres"], capture_output=True, text=True,
+                ["bash", str(SCRIPT), "fargate", "rds"], capture_output=True, text=True,
                 env={
                     **os.environ, **ENV, "PATH": f"{p}:{os.environ['PATH']}",
                     "AWS_STUB_CALLS": str(trace), "AWS_STUB_STATUS": status, "AWS_STUB_CURRENT": current,
