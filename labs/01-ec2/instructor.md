@@ -54,6 +54,7 @@ AWS CLI의 업로드 권한이 있는 강사용 PC에서, 배포할 소스가 �
 ```bash
 S3_BUCKET='team-lab-bucket-name'
 RELEASE_SHA=$(git rev-parse HEAD)
+mkdir -p backend/src/main/resources
 printf '%s\n' "$RELEASE_SHA" > backend/src/main/resources/version.txt
 (cd backend && ./gradlew --no-daemon test bootJar)
 aws s3api put-object --bucket "$S3_BUCKET" \

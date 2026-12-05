@@ -33,6 +33,7 @@ jobs:
       - name: Test and package
         working-directory: backend
         run: |
+          mkdir -p src/main/resources
           printf '%s\n' "$GITHUB_SHA" > src/main/resources/version.txt
           ./gradlew --no-daemon test bootJar
       - name: Save the executable JAR
