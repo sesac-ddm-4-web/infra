@@ -1,0 +1,56 @@
+name: "03 · Manual ECS release"
+
+on:
+  workflow_dispatch:
+    inputs:
+      launch_type:
+        description: "Previously created manual lab service"
+        type: choice
+        options: [ec2, fargate]
+        default: ec2
+        required: true
+
+permissions: {}
+
+jobs:
+  release:
+    if: ${{ github.ref == 'refs/heads/main' && vars.ECS_LAB_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: day3-ecs
+    concurrency:
+      group: day3-ecs-release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      APP_SUBNET_IDS: ${{ vars.APP_SUBNET_IDS }}
+      APP_TASK_SG: ${{ vars.APP_TASK_SG }}
+      TASK_EXECUTION_ROLE_ARN: ${{ vars.TASK_EXECUTION_ROLE_ARN }}
+      LOG_GROUP: ${{ vars.LOG_GROUP }}
+      EC2_SERVICE: ${{ vars.EC2_SERVICE }}
+      FARGATE_SERVICE: ${{ vars.FARGATE_SERVICE }}
+      EC2_TARGET_GROUP_ARN: ${{ vars.EC2_TARGET_GROUP_ARN }}
+      FARGATE_TARGET_GROUP_ARN: ${{ vars.FARGATE_TARGET_GROUP_ARN }}
+      DB_PRIVATE_IP: ${{ vars.DB_PRIVATE_IP }}
+      DB_SECRET_ARN: ${{ vars.DB_SECRET_ARN }}
+      LAUNCH_TYPE: ${{ inputs.launch_type }}
+      ECS_UPDATE_ONLY: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ vars.ECS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Test, build, and publish the commit image
+        run: |
+          IMAGE_URI=$(bash labs/03-ecs/scripts/publish-image.sh)
+          printf 'IMAGE_URI=%s\n' "$IMAGE_URI" >> "$GITHUB_ENV"
+      - name: Update the existing manual service and check the revision
+        run: bash labs/03-ecs/scripts/deploy-service.sh "$LAUNCH_TYPE" postgres
