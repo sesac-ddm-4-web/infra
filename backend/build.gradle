@@ -1,6 +1,7 @@
 plugins {
     id 'java'
     id 'org.springframework.boot' version '3.5.16'
+    id 'com.google.cloud.tools.jib' version '3.5.5'
 }
 
 java {
@@ -21,11 +22,20 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// Reuse the Vercel page; the JAR supplies its own data-source setting.
+// Keep the day-one file-based revision and allow the container builds to supply it.
+def appRevision = providers.gradleProperty('appRevision').orElse('')
+
+// Both the JAR and Jib's classes/resources layers serve the same page.
 tasks.named('processResources') {
+    inputs.property('appRevision', appRevision)
     from('../frontend') {
         exclude 'config.js'
         into 'static'
+    }
+    doLast {
+        if (appRevision.get()) {
+            new File(destinationDir, 'version.txt').setText(appRevision.get() + '\n', 'UTF-8')
+        }
     }
 }
 
@@ -37,4 +47,28 @@ tasks.named('bootJar') {
     archiveFileName = 'app.jar'
     preserveFileTimestamps = false
     reproducibleFileOrder = true
+}
+
+def jibArch = providers.gradleProperty('jibArch').getOrElse(
+    System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'arm64' : 'amd64'
+)
+
+jib {
+    from {
+        image = 'eclipse-temurin:21-jre-jammy'
+        platforms {
+            platform {
+                architecture = jibArch
+                os = 'linux'
+            }
+        }
+    }
+    to {
+        image = 'sesac-infra:jib'
+    }
+    container {
+        mainClass = 'kr.ssac.infra.InfraApplication'
+        ports = ['8080']
+        user = '10001:10001'
+    }
 }

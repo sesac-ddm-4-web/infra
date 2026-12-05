@@ -5,7 +5,7 @@
 | 회차 | 실습 |
 |---|---|
 | 1회차 | [Vercel·Supabase 관찰 → EC2 수동 배포 → PostgreSQL → CI/CD](labs/01-ec2/README.md) |
-| 2회차 | 같은 앱을 Docker 이미지로 실행. 앱과 PostgreSQL을 별도 컨테이너로 실행할 때 연결과 데이터 보관이 어떻게 바뀌는지 비교 |
+| 2회차 | [PostgreSQL 컨테이너 → Dockerfile → Jib → Docker Compose](labs/02-docker/README.md) |
 | 3회차 | ECS 배포와 CI/CD, DB 분리, IaC·Compose·Kubernetes 확장 |
 
 - [frontend/](frontend/): 정적 HTML·JS. Vercel에서는 Supabase를 호출하고, Spring JAR 안에서는 같은 서버의 API를 호출합니다.
