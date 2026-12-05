@@ -11,6 +11,8 @@
 
 컨테이너 기반 AWS 서비스 비교는 1단계 앞에서, 서버리스 이론은 3단계 앞에서 진행합니다. Terraform은 **EC2 실행 용량을 관리하는 구성**을 재현합니다. Fargate는 같은 이미지·DB로 호스트 관리가 달라지는 것을 비교하는 데 집중합니다.
 
+8시간 운영 예: AWS 서비스 개요 30분 → EC2 기반 ECS 80분 → DB 분리와 네트워크 75분 → 서버리스 개요 20분 → Fargate 60분 → Terraform 95분 → 결과 비교·정리 55분. 나머지 65분은 휴식과 리소스 기동 대기용입니다. CI/CD는 여유가 있을 때 강사가 기존 서비스의 다음 커밋 배포로 시연합니다.
+
 ### 준비
 
 [강사 수동 환경 구성](instructor.md)에서 네트워크, ECS 용량, ALB, 역할, ECR의 팀별 값을 받습니다. Docker, Git, Bash, Python 3, AWS CLI v2가 필요하며 IaC에는 Terraform 1.12를 권장합니다. Apple Silicon에서도 AWS용 이미지는 linux/amd64로 빌드하므로 Docker의 amd64 빌드를 사전 확인합니다.
