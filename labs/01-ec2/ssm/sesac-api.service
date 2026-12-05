@@ -1,0 +1,20 @@
+[Unit]
+Description=SESAC Spring Boot API
+After=network.target
+
+[Service]
+Type=simple
+User=sesac-api
+Group=sesac-api
+WorkingDirectory=/opt/sesac-api
+ExecStart=/usr/bin/java -jar /opt/sesac-api/current.jar
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

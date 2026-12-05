@@ -1,0 +1,8 @@
+:root { font: 17px/1.65 system-ui, sans-serif; color: #18352b; background: #eef5f1; }
+body { margin: 0; }
+main { box-sizing: border-box; max-width: 640px; margin: 9vh auto; padding: 2rem; background: white; border-radius: 16px; }
+.label { font-size: .85rem; letter-spacing: .08em; color: #366e59; }
+h1 { line-height: 1.25; }
+button { padding: .65rem 1rem; background: #225440; color: white; border: 0; border-radius: 8px; font: inherit; }
+button:disabled { opacity: .6; }
+@media (max-width: 670px) { main { margin: 1rem; padding: 1.4rem; } }

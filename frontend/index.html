@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>새싹 인프라 실습</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <p class="label">새싹 4기 · 인프라 01</p>
+    <h1>정적 페이지가 데이터를 읽는 곳</h1>
+    <p>이 화면은 정적 파일로 배포된다. 버튼을 누르면 브라우저가 Supabase Data API에 직접 요청한다.</p>
+    <button id="load" type="button">실습 메시지 불러오기</button>
+    <p id="status" aria-live="polite">개발자 도구의 Network 탭을 열어 보자.</p>
+    <ul id="messages"></ul>
+  </main>
+</body>
+</html>

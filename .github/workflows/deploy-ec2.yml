@@ -1,0 +1,120 @@
+name: "01 · Spring API CI / EC2 CD"
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/deploy-ec2.yml"]
+  workflow_dispatch:
+    inputs:
+      rollback_sha:
+        description: "비우면 main 배포. 되돌리려면 이미 S3에 있는 전체 커밋 SHA."
+        type: string
+        required: false
+
+permissions: {}
+
+jobs:
+  build:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.rollback_sha == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Test and package
+        working-directory: backend
+        run: |
+          printf '%s\n' "$GITHUB_SHA" > src/main/resources/version.txt
+          ./gradlew --no-daemon test bootJar
+      - name: Save the executable JAR
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: app
+          path: backend/build/libs/app.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: >-
+      ${{ !cancelled() && vars.EC2_DEPLOY_ENABLED == 'true' &&
+          github.ref == 'refs/heads/main' && (
+            ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+              inputs.rollback_sha == '' && needs.build.result == 'success') ||
+            (github.event_name == 'workflow_dispatch' &&
+              inputs.rollback_sha != '' && needs.build.result == 'skipped')
+          ) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: day1-ec2
+    concurrency:
+      group: day1-ec2
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+    env:
+      ROLLBACK_SHA: ${{ inputs.rollback_sha }}
+      S3_BUCKET: ${{ vars.S3_BUCKET }}
+      INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+      SSM_DOC: ${{ vars.SSM_DOC }}
+    steps:
+      - name: Choose the release
+        shell: bash
+        run: |
+          for name in S3_BUCKET INSTANCE_ID SSM_DOC; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing repository variable: $name"; exit 1; }
+          done
+          release_sha="${ROLLBACK_SHA:-$GITHUB_SHA}"
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Use a full lowercase commit SHA"; exit 1; }
+          printf 'RELEASE_SHA=%s\n' "$release_sha" >> "$GITHUB_ENV"
+      - name: Download the new JAR
+        if: ${{ inputs.rollback_sha == '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: app
+          path: artifact
+      - name: Authenticate to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Upload the new release to S3
+        if: ${{ inputs.rollback_sha == '' }}
+        shell: bash
+        run: |
+          key="releases/$RELEASE_SHA/app.jar"
+          if output=$(aws s3api put-object --bucket "$S3_BUCKET" --key "$key" \
+              --body artifact/app.jar --if-none-match '*' 2>&1); then
+            echo "Uploaded $key"
+          elif [[ "$output" == *'(PreconditionFailed)'* ]]; then
+            echo "Reusing the existing JAR for $RELEASE_SHA"
+          else
+            printf '%s\n' "$output" >&2
+            exit 1
+          fi
+      - name: Ask EC2 to deploy and wait for the result
+        shell: bash
+        run: |
+          cmd_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name "$SSM_DOC" \
+            --parameters "ReleaseSha=$RELEASE_SHA" \
+            --query 'Command.CommandId' --output text)
+          echo "SSM CommandId: $cmd_id · release: $RELEASE_SHA"
+
+          invoke_args=(--command-id "$cmd_id" --instance-id "$INSTANCE_ID")
+          if ! aws ssm wait command-executed "${invoke_args[@]}"; then
+            aws ssm get-command-invocation "${invoke_args[@]}" || true
+            exit 1
+          fi
+          aws ssm get-command-invocation "${invoke_args[@]}" \
+            --query '{Status:Status, Output:StandardOutputContent}' --output json
