@@ -42,3 +42,9 @@ jobs:
           terraform init -backend=false -input=false
           terraform validate
           terraform test
+      - name: Build the ECS image and verify the RDS CA bundle
+        run: |
+          source labs/03-ecs/scripts/rds-ca.env
+          docker build -f labs/03-ecs/Dockerfile --build-arg "APP_REVISION=$GITHUB_SHA" -t sesac-day3-rds:ci .
+          actual=$(docker run --rm --entrypoint sha256sum sesac-day3-rds:ci /opt/rds/ca.pem)
+          test "${actual%% *}" = "$RDS_CA_SHA256"

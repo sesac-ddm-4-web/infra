@@ -12,7 +12,7 @@ profile=${2:-}
 case "$launch" in
   ec2) service=${EC2_SERVICE:?Set EC2_SERVICE}; tg=${EC2_TARGET_GROUP_ARN:?Set EC2_TARGET_GROUP_ARN} ;;
   fargate) service=${FARGATE_SERVICE:?Set FARGATE_SERVICE}; tg=${FARGATE_TARGET_GROUP_ARN:?Set FARGATE_TARGET_GROUP_ARN} ;;
-  *) echo 'Usage: bash deploy-service.sh ec2|fargate stateless|postgres' >&2; exit 2 ;;
+  *) echo 'Usage: bash deploy-service.sh ec2|fargate stateless|postgres|rds' >&2; exit 2 ;;
 esac
 export TASK_FAMILY="$ECS_CLUSTER-$launch"
 # This check also avoids uploading a revision when an input is malformed.

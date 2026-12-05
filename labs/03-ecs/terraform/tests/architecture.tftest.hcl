@@ -14,7 +14,7 @@ variables {
   db_secret_arn     = "arn:aws:secretsmanager:ap-northeast-2:123456789012:secret:day3-test-ABC123"
 }
 
-run "private_ec2_backed_service" {
+run "bootstrap_private_rds" {
   command = plan
 
   assert {
@@ -26,8 +26,8 @@ run "private_ec2_backed_service" {
     error_message = "The ALB should target task ENI addresses."
   }
   assert {
-    condition     = !aws_instance.db.associate_public_ip_address && !aws_ecs_service.app.network_configuration[0].assign_public_ip
-    error_message = "PostgreSQL and ECS tasks must not use public IPs."
+    condition     = !aws_db_instance.postgres.publicly_accessible && !aws_ecs_service.app.network_configuration[0].assign_public_ip
+    error_message = "RDS and ECS tasks must not use public IPs."
   }
   assert {
     condition     = aws_vpc_security_group_ingress_rule.db_from_task.from_port == 5432 && aws_vpc_security_group_ingress_rule.task_from_alb.from_port == 8080
@@ -38,7 +38,24 @@ run "private_ec2_backed_service" {
     error_message = "The application must receive its DB password via a secret reference."
   }
   assert {
-    condition     = strcontains(local.db_user_data, "CREATE TABLE IF NOT EXISTS public.infra_messages") && strcontains(local.db_user_data, var.db_secret_arn)
-    error_message = "The DB bootstrap should load the day-one schema and fetch the DB secret at boot."
+    condition     = aws_db_instance.postgres.manage_master_user_password && aws_ecs_service.app.desired_count == 0 && length(aws_vpc_security_group_ingress_rule.db_bootstrap) == 1
+    error_message = "Use a managed master secret and the one-time SSM access before starting the app."
+  }
+}
+
+run "serve_without_the_db_bootstrap_path" {
+  command = plan
+
+  variables {
+    initialize_db = false
+  }
+
+  assert {
+    condition     = aws_ecs_service.app.launch_type == "EC2" && aws_ecs_service.app.desired_count == 1
+    error_message = "Start one task on EC2 after the RDS schema is ready."
+  }
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.db_bootstrap) == 0
+    error_message = "Remove the temporary host-to-RDS ingress when starting the service."
   }
 }

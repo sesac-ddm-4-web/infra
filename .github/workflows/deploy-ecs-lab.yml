@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       launch_type:
-        description: "Previously created manual lab service"
+        description: "Previously created manual lab service connected to RDS"
         type: choice
         options: [ec2, fargate]
         default: ec2
@@ -36,7 +36,7 @@ jobs:
       FARGATE_SERVICE: ${{ vars.FARGATE_SERVICE }}
       EC2_TARGET_GROUP_ARN: ${{ vars.EC2_TARGET_GROUP_ARN }}
       FARGATE_TARGET_GROUP_ARN: ${{ vars.FARGATE_TARGET_GROUP_ARN }}
-      DB_PRIVATE_IP: ${{ vars.DB_PRIVATE_IP }}
+      RDS_ENDPOINT: ${{ vars.RDS_ENDPOINT }}
       DB_SECRET_ARN: ${{ vars.DB_SECRET_ARN }}
       LAUNCH_TYPE: ${{ inputs.launch_type }}
       ECS_UPDATE_ONLY: "1"
@@ -53,4 +53,4 @@ jobs:
           IMAGE_URI=$(bash labs/03-ecs/scripts/publish-image.sh)
           printf 'IMAGE_URI=%s\n' "$IMAGE_URI" >> "$GITHUB_ENV"
       - name: Update the existing manual service and check the revision
-        run: bash labs/03-ecs/scripts/deploy-service.sh "$LAUNCH_TYPE" postgres
+        run: bash labs/03-ecs/scripts/deploy-service.sh "$LAUNCH_TYPE" rds

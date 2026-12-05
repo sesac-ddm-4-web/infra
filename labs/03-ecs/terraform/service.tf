@@ -52,7 +52,7 @@ locals {
     }
     environment = [
       { name = "SPRING_PROFILES_ACTIVE", value = "postgres" },
-      { name = "DB_URL", value = "jdbc:postgresql://${local.db_private_ip}:5432/sesac_lab?connectTimeout=3&socketTimeout=5" },
+      { name = "DB_URL", value = "jdbc:postgresql://${aws_db_instance.postgres.address}:5432/sesac_lab?connectTimeout=3&socketTimeout=5&sslmode=verify-full&sslrootcert=/opt/rds/ca.pem" },
       { name = "DB_USER", value = "sesac_app" },
     ]
     secrets = [{ name = "DB_PASSWORD", valueFrom = var.db_secret_arn }]
@@ -77,7 +77,7 @@ resource "aws_ecs_service" "app" {
   name                               = "${var.name}-app"
   cluster                            = aws_ecs_cluster.lab.id
   launch_type                        = "EC2"
-  desired_count                      = 1
+  desired_count                      = var.initialize_db ? 0 : 1
   task_definition                    = aws_ecs_task_definition.app.arn
   health_check_grace_period_seconds  = 120
   deployment_minimum_healthy_percent = 100
@@ -100,7 +100,7 @@ resource "aws_ecs_service" "app" {
   depends_on = [
     aws_lb_listener.http,
     aws_autoscaling_group.ecs,
-    aws_instance.db,
+    aws_db_instance.postgres,
     aws_iam_role_policy_attachment.execution,
     aws_iam_role_policy.db_secret,
     aws_vpc_security_group_ingress_rule.db_from_task,
