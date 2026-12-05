@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Deploy one prebuilt SESAC API release to this managed EC2 instance",
+  "parameters": {
+    "ReleaseSha": {
+      "type": "String",
+      "description": "Full lowercase Git commit SHA",
+      "allowedPattern": "^[0-9a-f]{40}$",
+      "interpolationType": "ENV_VAR"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "deployRelease",
+      "inputs": {
+        "timeoutSeconds": "80",
+        "runCommand": [
+          "test -n \"${SSM_ReleaseSha:-}\" || { echo 'ReleaseSha missing; check SSM Agent version.' >&2; exit 2; }",
+          "exec /usr/local/sbin/sesac-api-deploy \"$SSM_ReleaseSha\""
+        ]
+      }
+    }
+  ]
+}

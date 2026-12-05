@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>새싹 인프라 실습</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <p class="label">새싹 4기 · 인프라 01</p>
+    <h1>정적 페이지가 데이터를 읽는 곳</h1>
+    <p id="source"></p>
+    <p id="release" aria-live="polite"></p>
+    <button id="load" type="button">실습 메시지 불러오기</button>
+    <form id="message-form" hidden>
+      <label for="message">새 메시지</label>
+      <input id="message" maxlength="140" required>
+      <button type="submit">저장</button>
+    </form>
+    <p id="status" aria-live="polite">개발자 도구의 Network 탭을 열어 보자.</p>
+    <ul id="messages"></ul>
+  </main>
+</body>
+</html>
