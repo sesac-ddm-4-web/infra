@@ -5,4 +5,7 @@ main { box-sizing: border-box; max-width: 640px; margin: 9vh auto; padding: 2rem
 h1 { line-height: 1.25; }
 button { padding: .65rem 1rem; background: #225440; color: white; border: 0; border-radius: 8px; font: inherit; }
 button:disabled { opacity: .6; }
+form { margin-block: 1rem; }
+input { box-sizing: border-box; max-width: 100%; padding: .55rem; font: inherit; }
+#release { overflow-wrap: anywhere; }
 @media (max-width: 670px) { main { margin: 1rem; padding: 1.4rem; } }

@@ -11,8 +11,14 @@
   <main>
     <p class="label">새싹 4기 · 인프라 01</p>
     <h1>정적 페이지가 데이터를 읽는 곳</h1>
-    <p>이 화면은 정적 파일로 배포된다. 버튼을 누르면 브라우저가 Supabase Data API에 직접 요청한다.</p>
+    <p id="source"></p>
+    <p id="release" aria-live="polite"></p>
     <button id="load" type="button">실습 메시지 불러오기</button>
+    <form id="message-form" hidden>
+      <label for="message">새 메시지</label>
+      <input id="message" maxlength="140" required>
+      <button type="submit">저장</button>
+    </form>
     <p id="status" aria-live="polite">개발자 도구의 Network 탭을 열어 보자.</p>
     <ul id="messages"></ul>
   </main>

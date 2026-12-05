@@ -7,6 +7,7 @@ Type=simple
 User=sesac-api
 Group=sesac-api
 WorkingDirectory=/opt/sesac-api
+EnvironmentFile=-/etc/sesac-api/api.env
 ExecStart=/usr/bin/java -jar /opt/sesac-api/current.jar
 Restart=on-failure
 RestartSec=3

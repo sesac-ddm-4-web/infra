@@ -33,10 +33,19 @@ class DemoControllerTest {
 
     @Test
     void returnsTheReleaseGreeting() throws Exception {
-        var response = get("/");
+        var response = get("/api/hello");
         assertEquals(200, response.statusCode());
         assertTrue(JSON.readTree(response.body()).path("message").asText()
                 .matches("Hello, SESAC! v[0-9]+"));
+    }
+
+    @Test
+    void servesTheSameUiInSpringModeWithoutADatabase() throws Exception {
+        var page = get("/");
+        assertEquals(200, page.statusCode());
+        assertTrue(page.body().contains("id=\"message-form\""));
+        assertTrue(get("/config.js").body().contains("target = \"spring\""));
+        assertEquals(404, get("/api/messages").statusCode());
     }
 
     @Test
