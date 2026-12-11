@@ -27,7 +27,7 @@ async function loadRelease() {
 async function loadMessages() {
   messages.replaceChildren();
   if (!spring && (!supabaseUrl || !supabasePublishableKey.startsWith("sb_publishable_"))) {
-    status.textContent = "config.js에 프로젝트 URL과 sb_publishable_ 키를 설정해 주세요.";
+    status.textContent = "Vercel의 Supabase 환경 변수를 확인하고 다시 배포해 주세요.";
     return;
   }
   button.disabled = true;

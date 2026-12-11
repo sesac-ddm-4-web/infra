@@ -2,6 +2,12 @@
 
 팀마다 Amazon Linux 2023 EC2와 비공개 S3 버킷을 준비합니다. 1·2단계는 배포용 SSH 계정, 3단계는 SSM 관리형 노드를 씁니다. 하나의 앱과 하나의 PostgreSQL을 계속 사용합니다.
 
+### 도입. Vercel·Supabase 준비
+
+- 수업용 공개 복제본에는 검토한 코드만 가져옵니다. 비공개 원본의 공개 전환은 하지 않고, 공개 전에 파일과 함께 게시할 Git 이력에도 비밀 값이나 내부 자료가 없는지 확인합니다.
+- 교육용 Supabase 프로젝트에서 `supabase.sql`을 실행합니다. Vercel에 저장소 루트를 연결하고 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`를 Production에 등록합니다. 실제 배포 화면에서 Network를 열고 데이터 응답 200과 예시 메시지 2건을 사전 확인합니다.
+- 학생 배포가 계정 권한이나 Git 연동에서 막히면 준비한 강사 배포 주소로 실습을 이어갑니다. 화면 파일은 Vercel, 데이터 요청은 Supabase에서 응답한다는 것을 같은 방식으로 확인합니다.
+
 ### 0A. EC2 준비
 
 AWS CLI v2, curl, SSM Agent와 Git을 확인하고 EC2에 **빌드 가능한 JDK 21**을 설치합니다. 아래 명령은 검토한 저장소 파일을 인스턴스로 전달하고 `labs/01-ec2`에 들어온 상태를 가정합니다.

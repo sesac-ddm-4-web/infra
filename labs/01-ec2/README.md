@@ -12,10 +12,21 @@
 
 ### 도입 · 브라우저가 데이터를 읽는 곳
 
-1. Supabase Dashboard → **SQL Editor**에서 [supabase.sql](supabase.sql)을 실행합니다. 공개해도 되는 실습 데이터만 넣습니다.
-2. **Connect** 또는 **Settings → API Keys**에서 프로젝트 URL과 `sb_publishable_…` 공개 키를 가져와 [frontend/config.js](../../frontend/config.js)에 넣습니다.
-3. Vercel → **Add New → Project**에서 저장소를 가져옵니다. Root Directory는 `frontend`, Framework Preset은 **Other**, Build Command는 Override를 켜고 비우며 Output Directory는 `.`로 설정합니다.
-4. 배포 주소에 접속해 **Network**를 열고 버튼을 누릅니다. 문서·JS는 Vercel, `/rest/v1/infra_messages`는 Supabase가 응답합니다.
+이 단계는 GitHub·Supabase·Vercel의 **웹 화면**에서 진행합니다. 학생이 Vercel CLI를 설치하거나 빌드 명령을 직접 실행할 필요는 없습니다.
+
+1. **Supabase Dashboard** → **SQL Editor**에서 [supabase.sql](supabase.sql)을 실행합니다. 공개해도 되는 예시 데이터만 쓰고, **RLS(Row Level Security: 어떤 행을 읽거나 쓸 수 있는지를 제어하는 정책)**로 비로그인 사용자의 읽기만 허용합니다. **Connect**에서 Project URL과 `sb_publishable_`로 시작하는 Publishable key를 확인합니다. 공개 키는 **Settings → API Keys**에서도 확인할 수 있습니다.
+2. **Vercel Dashboard** → **Add New → Project**에서 공개 실습용 GitHub 저장소를 가져옵니다. Vercel Hobby는 GitHub 조직의 비공개 저장소를 배포할 수 없으므로, 수업에서는 강사가 안내한 공개 실습용 복제본을 사용합니다. 원본을 공개로 전환하지 않습니다. **Root Directory는 저장소 루트**, **Framework Preset은 Other**로 둡니다. 빌드 명령과 출력 폴더는 루트의 [`vercel.json`](../../vercel.json)이 지정합니다.
+3. **Vercel의 프로젝트 생성 화면 → Environment Variables**에 아래 값을 입력하고 **Deploy**를 누릅니다. 기존 프로젝트라면 **Settings → Environment Variables**에서 **Production**에 저장하고, **Deployments**에서 Production 배포를 **Redeploy**합니다. 저장만으로 기존 배포에 반영되지는 않습니다.
+
+   | 환경 변수 이름 | Vercel에 입력할 값 |
+   |---|---|
+   | `SUPABASE_URL` | Supabase의 Project URL (`https://…`, `/rest/v1`을 붙이지 않음) |
+   | `SUPABASE_PUBLISHABLE_KEY` | Supabase의 Publishable key (`sb_publishable_…`) |
+
+   `frontend/config.js`는 빈 값 그대로 둡니다. Vercel이 빌드할 때 두 값으로 `dist/config.js`를 생성합니다. **브라우저에 전달되는 공개 설정**이므로 Vercel에 입력해도 비밀이 되지 않습니다. `sb_secret_` 키, `service_role` 키, DB 비밀번호는 이 실습에 사용하지 않습니다.
+
+4. **브라우저**에서 배포 주소를 열고 개발자 도구 **Network**에 들어갑니다. **실습 메시지 불러오기**를 누르면 Vercel의 Document·JS 응답과 Supabase의 `/rest/v1/infra_messages` 요청을 구분해 볼 수 있습니다. 데이터 요청이 **200**이고 공개 예시 메시지 **2건**이 보이면 성공입니다.
+5. 빌드가 실패하면 Vercel 빌드 로그에서 환경 변수 이름과 형식을 확인합니다. 화면은 열리는데 데이터 요청이 없으면 최신 Production 배포가 맞는지 확인하고, 요청이 401·403이면 공개 키·테이블 권한·RLS를 점검합니다.
 
 ### 0A · 내가 직접 JAR 전달하고 실행하기
 
