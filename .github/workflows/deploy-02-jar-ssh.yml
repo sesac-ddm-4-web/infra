@@ -58,10 +58,20 @@ jobs:
         with:
           name: app
           path: artifact
+      - name: Authenticate to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ vars.AWS_SSH_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Install the Session Manager plugin
+        run: |
+          curl -fsS --retry 3 https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb \
+            -o "$RUNNER_TEMP/session-manager-plugin.deb"
+          sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
       - name: "2A · Copy the JAR directly with SCP"
         if: ${{ inputs.transfer != 's3' }}
         env:
-          SSH_HOST: ${{ vars.EC2_SSH_HOST }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
           SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
         run: |
@@ -69,12 +79,6 @@ jobs:
           jar="app-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.jar"
           scp "${ssh_flags[@]}" artifact/app.jar "$target:$jar"
           ssh -n "${ssh_flags[@]}" "$target" "sudo -n /usr/local/sbin/sesac-api-activate '$GITHUB_SHA' < '$jar'; result=\$?; rm -f -- '$jar'; exit \$result"
-      - name: "2B · Authenticate to AWS with OIDC"
-        if: ${{ inputs.transfer != 'scp' }}
-        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
-        with:
-          role-to-assume: ${{ vars.AWS_S3_UPLOAD_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
       - name: "2B · Store the same JAR in S3"
         if: ${{ inputs.transfer != 'scp' }}
         env:
@@ -83,7 +87,7 @@ jobs:
       - name: "2B · Ask EC2 over SSH to fetch the JAR"
         if: ${{ inputs.transfer != 'scp' }}
         env:
-          SSH_HOST: ${{ vars.EC2_SSH_HOST }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
           SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
         run: |
