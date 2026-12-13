@@ -1,10 +1,37 @@
-# 강사 준비 · 3회차 수동 ECS 환경
+# 강사 안내 · 3회차 학생별 AWS 환경
 
-공통 VPC, ECS 용량, ALB, IAM은 사전에 준비해 학생이 ECS와 DB 실습에 집중하게 합니다. Terraform은 수동 환경과 다른 이름·VPC로 재현합니다. AWS 서비스 연결 역할을 처음 쓰는 계정이면 생성 권한을 준비합니다.
+학생에게 **기관이 관리하는 개인 실습 계정과 제한된 실습 역할**을 배정합니다. 같은 템플릿으로 계정별 VPC·IAM·로드 밸런서·ECS 호스트·로그 그룹을 준비하고, 사설 RDS에 앱 계정과 스키마까지 초기화합니다. 학생은 해당 계정에서 ECR 저장소, ECS Service 두 개, 2A의 DB EC2를 직접 만듭니다. 수동 환경의 동일한 이미지와 RDS로 실행 방식을 비교한 뒤 Terraform은 전원이 모의 계획을 확인합니다.
 
-### 1. VPC, ALB와 ECS 용량
+| 구간 | 진행 시간 |
+|---|---:|
+| 개요·개인 콘솔 및 CLI 계정 확인 | 35분 |
+| 개인 ECR 업로드·ECS on EC2 배포 | 80분 |
+| PostgreSQL EC2와 RDS 전환 | 85분 |
+| 서버리스 이론 | 20분 |
+| Fargate 비교 | 65분 |
+| Terraform 모의 계획 | 65분 |
+| 실습 리소스 정리·회고 | 60분 |
+| 휴식·기동 대기 여유 | 70분 |
 
-| 대상 | 수동 실습 예 | 경로·설정 |
+### 사전 점검과 개인 배정표
+
+- 학생과 같은 역할로 리허설합니다. ECR 저장소 생성·push, ECS Task Definition 등록 및 Service 생성·갱신·정리, 실습용 DB EC2 시작·종료와 Session Manager 콘솔 접속이 되는지 확인합니다. ECR 인증 토큰과 대상 리소스 접근, 지정된 EC2 프로파일과 ECS 실행 역할의 `iam:PassRole`(서비스에 역할을 넘기는 권한), 서비스 연결 역할과 계정별 EC2·Fargate 용량을 확인합니다.
+- 학생 인증은 수업에서 발급한 임시 자격을 사용합니다. 실습 중 콘솔과 CLI의 계정이 맞는지 먼저 확인할 수 있도록 개인별 이름과 식별자 목록을 전달합니다. 앱 Secret은 ARN만 전달하고 관리자 Secret의 값과 권한은 초기화 담당자에게 둡니다.
+- 수업 전에 개인 계정 하나에서 **ECR 업로드 → ECS on EC2 → DB EC2 → RDS → Fargate**를 끝까지 검증합니다. 앱 요청과 부트스트랩이 사설 서브넷의 외부 연결에 의존하므로, 테스트 박스의 CLI 권한과 실제 ECS·EC2 연결을 각각 확인합니다. RDS 초기화 후 수업용 메시지는 비워 둡니다.
+- 로컬 Docker와 AWS CLI, Bash, Python 3, Terraform 1.12와 공급자 다운로드를 사전 점검합니다. x86_64 이미지 빌드가 막히는 경우에는 승인된 수업 소스의 같은 Linux x86_64 이미지를 그 학생의 ECR에 같은 커밋 SHA 태그로 준비해 배포 실습을 계속할 수 있습니다. 전달할 때 이미지 digest와 커밋 SHA를 같이 기록합니다.
+
+| 전달 항목 | 개인 배정값 |
+|---|---|
+| 로그인 | 계정 ID(`LAB_ACCOUNT_ID`), 리전(`AWS_REGION`), CLI 인증·프로필, 허용할 접속 CIDR |
+| ECR·ECS | 학생이 만들 `ECR_REPOSITORY` 이름, `ECS_CLUSTER`, Service 이름 `EC2_SERVICE`·`FARGATE_SERVICE`, `LOG_GROUP` |
+| 앱 실행 | 사설 앱 서브넷 ID 두 개(`APP_SUBNET_IDS`, 공백 없이 쉼표로 구분), 앱 Task 보안 그룹 `APP_TASK_SG`, `TASK_EXECUTION_ROLE_ARN` |
+| 로드 밸런서 | `ALB_DNS`(포트 없는 DNS), `EC2_TARGET_GROUP_ARN`, `FARGATE_TARGET_GROUP_ARN` |
+| 학생이 만들 DB EC2 | `VPC_CIDR`, DB 사설 서브넷 ID, DB EC2 보안 그룹, EC2 인스턴스 프로파일, 인스턴스 유형·스토리지 |
+| 사설 RDS | 사전 초기화한 개인 DB의 `RDS_ENDPOINT`(포트 없는 DNS), 개인 앱 `DB_SECRET_ARN` |
+
+### 1. 학생별 VPC, ALB와 ECS 용량
+
+| 대상 | 개인 계정의 수동 실습 예 | 경로·설정 |
 |---|---|---|
 | VPC | 10.60.0.0/16 | DNS resolution과 hostnames 활성화 |
 | 공개 서브넷 두 개 | 10.60.0.0/24, 10.60.1.0/24 | 다른 AZ, 기본 경로 인터넷 게이트웨이. ALB와 NAT 배치 |
@@ -14,7 +41,7 @@
 
 | 보안 그룹 | 인바운드 | 아웃바운드 |
 |---|---|---|
-| ALB | 수업 접속 CIDR에서 TCP 80·8080 | Task SG로 TCP 8080 |
+| ALB | 배정받은 학생의 접속 CIDR에서 TCP 80·8080 | Task SG로 TCP 8080 |
 | ECS Task | ALB SG에서 TCP 8080 | DB와 AWS 이미지·비밀·로그 서비스 접근 |
 | ECS EC2 | 없음 | ECS 에이전트·ECR·SSM 통신 |
 | DB EC2 | **Task SG에서만 TCP 5432** | NAT로 패키지 설치, AWS Secrets Manager, SSM |
@@ -25,7 +52,7 @@
 1. 위 서브넷과 보안 그룹을 만들고, 두 공개 서브넷에서 internet-facing ALB를 생성합니다.
 2. **EC2 → Target Groups**에서 유형 **IP**, HTTP 8080, 헬스 체크 /health, 정상 코드 200인 그룹을 두 개 만듭니다. ALB HTTP 80 리스너는 EC2용 그룹, HTTP 8080 리스너는 Fargate용 그룹에 연결합니다. ECS가 대상 Task를 등록합니다.
 3. ECS Cluster에 Amazon ECS 최적화 Linux 2023 x86_64 AMI 기반 t3.medium 호스트를 앱 사설 서브넷으로 하나 등록합니다. 실습 Task가 두 개 겹치는 동안 CPU·메모리·ENI 여유가 있는지 확인합니다. 서비스 생성 스크립트는 EC2 또는 Fargate launch type을 명시합니다.
-4. ECR의 팀 Private repository는 태그 **Immutable**로, CloudWatch Logs의 팀 로그 그룹은 보존 기간 7일 정도로 미리 생성합니다.
+4. CloudWatch Logs의 개인 로그 그룹은 보존 기간 7일 정도로 미리 생성합니다. 비공개 ECR 저장소는 학생이 콘솔에서 **Immutable** 태그로 만들도록 이름과 권한을 안내합니다.
 5. IAM 역할은 다음처럼 분리합니다. ECS Task Execution Role은 이미지를 가져오고 로그를 보내고 Secret을 읽는 역할입니다. Spring 앱에는 AWS API 호출용 Task Role을 부여할 필요가 없습니다.
 
 ~~~text
@@ -35,11 +62,11 @@ ECS EC2 프로파일 (ec2.amazonaws.com)
 
 DB EC2 프로파일 (ec2.amazonaws.com)
   AmazonSSMManagedInstanceCore
-  secretsmanager:GetSecretValue — 팀 DB Secret ARN 하나
+  secretsmanager:GetSecretValue — 개인 앱 Secret ARN 하나
 
 ECS Task Execution Role (ecs-tasks.amazonaws.com)
   service-role/AmazonECSTaskExecutionRolePolicy
-  secretsmanager:GetSecretValue — 팀 DB Secret ARN 하나
+  secretsmanager:GetSecretValue — 개인 앱 Secret ARN 하나
 ~~~
 
 직접 호스트를 띄우는 경우 새 EC2의 User Data로 ECS 에이전트 설정을 지정합니다.
@@ -47,7 +74,7 @@ ECS Task Execution Role (ecs-tasks.amazonaws.com)
 ~~~bash
 #!/usr/bin/env bash
 cat > /etc/ecs/ecs.config <<'ECS_CONFIG'
-ECS_CLUSTER=REPLACE_TEAM_CLUSTER
+ECS_CLUSTER=REPLACE_STUDENT_CLUSTER
 ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE=true
 ECS_AWSVPC_BLOCK_IMDS=true
 ECS_CONFIG
@@ -55,25 +82,24 @@ ECS_CONFIG
 
 ECS Cluster의 **Infrastructure**에서 호스트가 ACTIVE인지 확인합니다. 앱 서브넷, EC2가 놓인 AZ와 ENI 여유가 맞지 않으면 ECS Service 이벤트를 확인합니다. [Task 네트워크](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-networking-awsvpc.html), [ECS AMI](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/retrieve-ecs-optimized_AMI.html)
 
-### 2A. PostgreSQL EC2
+### 2A. 학생이 만들 PostgreSQL EC2 사전 준비
 
-1. Secrets Manager에서 팀의 **plain-string** 실습 Secret을 만듭니다. 예: openssl rand -hex 24 로 만든 값. JSON 객체로 감싸지 않습니다. 기본 AWS 관리형 Secrets Manager 키를 사용하는 실습입니다.
-2. DB 사설 서브넷의 **공개 IP 없는** Amazon Linux 2023 x86_64 EC2를 준비합니다. DB SG와 DB 프로파일을 연결합니다. 예: t3.small, 10.60.32.50. 팀 .env에 DB_PRIVATE_IP·DB_SECRET_ARN·VPC_CIDR을 채우고 다시 불러옵니다.
-3. 로컬에서 python3 labs/03-ecs/scripts/render.py db-user-data > /tmp/sesac-postgres-user-data.sh 를 실행합니다. 새 EC2의 **Advanced details → User data**에 파일 내용을 사용합니다. 인스턴스가 시작한 뒤 실제 비밀번호를 읽으므로 User Data에 들어가지 않습니다.
-4. SSM으로 접속해 sudo journalctl -u cloud-final -n 100 --no-pager, systemctl status postgresql, 그리고 관리자 접속으로 sesac_lab의 infra_messages 테이블을 확인합니다. 부트스트랩은 PostgreSQL 16과 sesac_app, 1회차 스키마를 준비합니다.
+1. Secrets Manager에서 학생마다 **평문 문자열 형태의 앱 Secret**을 만듭니다. 예를 들어 `openssl rand -hex 24`로 만든 값을 사용합니다. JSON 객체로 감싸지 않고 Secrets Manager의 기본 AWS 관리형 키를 사용합니다. 동일한 개인 앱 Secret을 2A와 2B 앱 계정에 사용합니다.
+2. 학생에게 DB 사설 서브넷 ID, DB EC2 보안 그룹, DB 인스턴스 프로파일, 인스턴스 유형과 저장 공간을 안내합니다. DB 보안 그룹의 TCP 5432는 그 학생의 앱 Task 보안 그룹에서만 허용합니다. 새 인스턴스를 시작하면 부팅 스크립트가 Secret을 읽고 PostgreSQL 16과 공통 스키마를 초기화합니다.
+3. 학생 역할이 **내 DB EC2만** 시작하고 Session Manager로 접속할 수 있는지, DB 인스턴스 프로파일이 개인 앱 Secret을 읽는지 확인합니다. 구현과 콘솔 절차는 [학생 안내의 2A](README.md#2a-내-사설-서브넷에-postgresql-ec2-만들기)를 사용합니다.
 
-### 2B. RDS PostgreSQL
+### 2B. 개인 RDS PostgreSQL 사전 생성과 초기화
 
-1. 콘솔의 **RDS → Subnet groups**에서 서로 다른 두 AZ의 RDS 사설 서브넷을 사용합니다. **Databases → Create database**에서 PostgreSQL 16, Single-AZ, 공개 접근 **No**, 팀 RDS SG를 선택합니다. 수업 시작 전에 생성해 Available까지 기다립니다.
-2. Initial database name에 **sesac_lab**을, 관리자 계정에 **sesac_admin**을 지정합니다. 관리자 비밀번호 관리는 **Manage in AWS Secrets Manager**로 설정합니다. 앱은 관리자와 다른 sesac_app 계정과 팀의 DB_SECRET_ARN을 사용합니다.
-3. RDS 상세에서 연결 호스트 이름과 관리자 Secret ARN을 확인합니다. 팀 .env의 RDS_ENDPOINT에는 **포트 없는 DNS 이름**을, RDS_ADMIN_SECRET_ARN에는 관리자 Secret ARN을 넣습니다. ECS Task Execution Role은 앱 Secret만 읽으며, 관리자 Secret을 읽을 권한은 초기화 담당자에게만 줍니다.
-4. 스키마 초기화 때만 RDS SG의 5432에 **SSM으로 접속할 ECS 호스트 SG**를 추가합니다. 호스트의 SSM Agent가 원격 포트 포워딩을 지원하는지, 작업자가 해당 인스턴스와 AWS-StartPortForwardingSessionToRemoteHost 문서를 사용할 수 있는지 확인합니다. SSM_HOST_ID를 지정합니다.
+1. 콘솔의 **RDS → Subnet groups**에서 서로 다른 두 AZ의 RDS 사설 서브넷을 사용합니다. **Databases → Create database**에서 PostgreSQL 16, Single-AZ, 공개 접근 **No**, 개인 RDS 보안 그룹를 선택합니다. 수업 시작 전에 생성해 Available까지 기다립니다.
+2. Initial database name에 **sesac_lab**을, 관리자 계정에 **sesac_admin**을 지정합니다. 관리자 비밀번호 관리는 **Manage in AWS Secrets Manager**로 설정합니다. 앱은 관리자와 다른 sesac_app 계정과 학생의 개인 앱 `DB_SECRET_ARN`을 사용합니다.
+3. RDS 상세에서 연결 호스트 이름과 관리자 Secret ARN을 확인합니다. 학생 배정표의 `RDS_ENDPOINT`에는 **포트 없는 DNS 이름**을 적습니다. 초기화 담당자 터미널에서 `RDS_ADMIN_SECRET_ARN`과 `DB_SECRET_ARN`을 별도로 설정합니다. ECS 실행 역할은 개인 앱 Secret만 읽습니다.
+4. 스키마 초기화 때만 RDS SG의 5432에 **SSM으로 접속할 ECS 호스트 SG**를 추가합니다. 호스트의 SSM Agent가 원격 포트 포워딩을 지원하는지, 초기화 담당자가 해당 인스턴스와 `AWS-StartPortForwardingSessionToRemoteHost` 문서를 사용할 수 있는지 확인합니다. 두 터미널에 동일한 개인 계정의 AWS 인증과 리전, `RDS_ENDPOINT`, `RDS_ADMIN_SECRET_ARN`, `DB_SECRET_ARN`, `SSM_HOST_ID`를 설정합니다.
 
 ~~~bash
-# 팀 .env를 불러온 첫 번째 터미널에서 실행하고 열어 둡니다.
+# 담당자 PC · 저장소 루트 · 첫 번째 터미널에서 실행하고 열어 둡니다.
 bash labs/03-ecs/scripts/open-rds-tunnel.sh
 
-# 팀 .env를 별도로 불러온 두 번째 터미널에서 실행합니다.
+# 담당자 PC · 저장소 루트 · 두 번째 터미널에서 실행합니다.
 bash labs/03-ecs/scripts/bootstrap-rds.sh
 ~~~
 
@@ -81,15 +107,23 @@ bash labs/03-ecs/scripts/bootstrap-rds.sh
 
 일반 앱의 3회차 Dockerfile은 공개 RDS CA 번들을 SHA-256으로 확인해 포함합니다. AWS가 번들을 갱신하면 공식 출처를 재확인한 후 Dockerfile과 scripts/rds-ca.env의 해시를 함께 갱신합니다. 2A에서 저장한 행을 RDS로 옮기는 마이그레이션은 별도 주제입니다.
 
-### 선택: 수동 환경의 배포 자동화
+### 4. Terraform 모의 계획 운영
+
+전원 실습에서 [학생 안내의 모의 계획](README.md#4-terraform-모의-계획-비교--전원)을 실행합니다. IAM 자격 증명이나 AWS 리소스 생성 권한 없이 `terraform test -verbose`로 두 계획을 읽습니다. 초기화 계획은 Task 0과 임시 DB 규칙, 서비스 계획은 Task 1과 해당 규칙 없음이 확인돼야 합니다.
+
+실제 적용은 선택입니다. 새 VPC·NAT·ALB·ECS 호스트·RDS의 비용과 용량, 생성과 삭제 권한, 정리 시간을 확보한 개인 실습 계정에서만 수행합니다. 2단계 적용 사이 새 RDS를 초기화해야 하므로 담당자의 SSM 터널과 두 Secret 권한을 확인합니다. 생성을 마친 계정은 별도 Terraform 스택을 먼저 제거하고, 참조 중인 ECR 이미지와 앱 Secret은 이후 정리합니다.
+
+### 선택. 개인 환경의 배포 자동화
 
 1. GitHub 기본 브랜치에 .github/workflows/deploy-ecs-lab.yml을 둡니다. day3-ecs GitHub Environment에는 main만 허용하도록 설정합니다.
-2. AWS에서 GitHub OIDC 역할을 만들고 exact 저장소·환경 subject와 sts.amazonaws.com audience로 제한합니다. [OIDC 조건](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)을 확인하고 [예시 권한](iam/github-release-permissions.json)의 자리표시자를 실제 팀 ARN으로 바꿉니다.
-3. [lab.env.example](lab.env.example)의 AWS 값을 Repository variables로 등록하고 ECS_DEPLOY_ROLE_ARN을 추가합니다. 고정된 환경과 Role 검증이 끝나면 ECS_LAB_DEPLOY_ENABLED=true로 설정합니다. 비밀번호 원문은 GitHub에 등록하지 않습니다.
+2. AWS에서 GitHub OIDC 역할을 만들고 exact 저장소·환경 subject와 sts.amazonaws.com audience로 제한합니다. [OIDC 조건](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)을 확인하고 [예시 권한](iam/github-release-permissions.json)의 자리표시자를 개인 실습 ARN으로 바꿉니다.
+3. [워크플로](../../.github/workflows/deploy-ecs-lab.yml)의 `vars.*` 항목에 있는 개인 실습 설정값을 Repository variables로 등록하고 `ECS_DEPLOY_ROLE_ARN`을 추가합니다. 고정된 환경과 Role 검증이 끝나면 ECS_LAB_DEPLOY_ENABLED=true로 설정합니다. 비밀번호 원문은 GitHub에 등록하지 않습니다.
 4. **Actions → 03 · Manual ECS release → Run workflow**에서 이미 생성한 수동 EC2 또는 Fargate Service만 선택합니다. 워크플로는 RDS에 연결된 기존 Service의 이미지만 갱신합니다. ALB 허용 CIDR에서 /version을 확인합니다.
 
 직전 정상 Task Definition ARN을 저장해 두면 서비스 업데이트 시 그 ARN을 지정해 실습용 복구가 가능합니다. 서비스가 롤백으로 안정화해도, 요청했던 새 ARN과 달라졌으면 스크립트는 성공으로 처리하지 않습니다.
 
 ### 정리
 
-팀 수동 환경은 **ECS Services → ECS 호스트 용량/클러스터 → ALB·대상 그룹 → 실습 DB EC2·RDS 정리 → NAT·EIP → 서브넷/VPC** 순서로 정리합니다. ECR·Secret은 다른 실습에서 더 쓰지 않는지 확인합니다. NAT, ALB, EC2, RDS에는 비용이 발생할 수 있으므로 수업을 종료하기 전에 각 팀의 자원 상태를 확인합니다.
+1. 학생은 자신의 ECS Service 두 개, 2A에서 만든 DB EC2·볼륨, ECR 저장소를 정리합니다. Terraform을 실제 적용했다면 선택 스택부터 삭제합니다. 배정표의 **계정 ID와 실습 ID**로 완료 여부를 대조합니다.
+2. 강사는 학생 계정마다 배정한 수동 환경을 회수합니다. 남은 ECS Service·호스트·클러스터 → ALB·대상 그룹 → RDS와 남은 스냅샷 → NAT·EIP → 서브넷·VPC 순으로 실습 자원을 확인합니다. RDS는 데이터 보존 방침을 확인한 뒤 종료하고, 다른 의존성이 해제된 앱 Secret, 로그 그룹과 전용 역할도 정리합니다.
+3. 같은 계정에서 교육용으로 계속 운영할 자원이 있으면 별도 명단으로 남깁니다. 실습용 RDS·EC2·로드 밸런서·NAT·EIP가 남아 비용이 계속 발생하는지 계정별로 확인합니다.
