@@ -1,0 +1,105 @@
+name: "2 · Actions 빌드 + SCP / S3 + SSH"
+
+on:
+  workflow_dispatch:
+    inputs:
+      transfer:
+        description: "2A는 scp, 2B는 s3"
+        type: choice
+        options: [scp, s3]
+        default: scp
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: ${{ github.ref == 'refs/heads/main' && vars.EC2_DEPLOY_STAGE == '2' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Test and package UI and API together
+        working-directory: backend
+        run: |
+          mkdir -p src/main/resources
+          printf '%s\n' "$GITHUB_SHA" > src/main/resources/version.txt
+          ./gradlew --no-daemon test bootJar
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: app
+          path: backend/build/libs/app.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: day1-ec2
+    concurrency:
+      group: day1-ec2
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: app
+          path: artifact
+      - name: "2A · Copy the JAR directly with SCP"
+        if: ${{ inputs.transfer == 'scp' }}
+        env:
+          EC2_HOST: ${{ vars.EC2_HOST }}
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+        run: |
+          source labs/01-ec2/ssh/runner-ssh.sh
+          ssh "${ssh_flags[@]}" "$target" 'set -e; umask 077; mkdir -p "$HOME/deploy"'
+          jar="deploy/app-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.jar"
+          scp "${ssh_flags[@]}" artifact/app.jar "$target:$jar"
+          ssh -n "${ssh_flags[@]}" "$target" \
+            "trap 'rm -f -- $jar' EXIT; sudo -n /usr/local/sbin/sesac-api-deploy < $jar"
+      - name: "2B · Authenticate to AWS for S3"
+        if: ${{ inputs.transfer == 's3' }}
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: "2B · Save the v1 rollback JAR in S3"
+        if: ${{ inputs.transfer == 's3' }}
+        env:
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+        run: |
+          : "${S3_BUCKET:?Set S3_BUCKET}"
+          if output=$(aws s3api put-object --bucket "$S3_BUCKET" --key releases/v1/app.jar \
+              --body artifact/app.jar --if-none-match '*' 2>&1); then
+            echo 'Saved releases/v1/app.jar as the rollback target.'
+          elif [[ "$output" == *'(PreconditionFailed)'* ]]; then
+            echo 'Reusing the original releases/v1/app.jar.'
+          else
+            printf '%s\n' "$output" >&2
+            exit 1
+          fi
+      - name: "2B · Ask EC2 over SSH to fetch the JAR"
+        if: ${{ inputs.transfer == 's3' }}
+        env:
+          EC2_HOST: ${{ vars.EC2_HOST }}
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+        run: |
+          source labs/01-ec2/ssh/runner-ssh.sh
+          [[ "$S3_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
+          ssh -n "${ssh_flags[@]}" "$target" sudo -n /usr/local/sbin/sesac-api-deploy "$S3_BUCKET" v1

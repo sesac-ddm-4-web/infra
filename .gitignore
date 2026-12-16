@@ -1,0 +1,10 @@
+.gradle/
+backend/build/
+backend/src/main/resources/version.txt
+.idea/
+.DS_Store
+.env
+.env.*
+ppt/
+/AGENTS.md
+/dist/

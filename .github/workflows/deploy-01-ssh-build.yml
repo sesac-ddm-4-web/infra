@@ -1,0 +1,39 @@
+name: "1 · SSH + EC2 빌드"
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' && vars.EC2_DEPLOY_STAGE == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: day1-ec2
+    concurrency:
+      group: day1-ec2
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Run the EC2 build and deployment over SSH
+        env:
+          EC2_HOST: ${{ vars.EC2_HOST }}
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+        run: |
+          source labs/01-ec2/ssh/runner-ssh.sh
+          ssh "${ssh_flags[@]}" "$target" bash -s -- "$GITHUB_SHA" <<'BUILD_ON_EC2'
+          set -euo pipefail
+          cd "$HOME/infra"
+          git fetch origin main
+          git merge-base --is-ancestor "$1" FETCH_HEAD
+          git checkout --detach "$1"
+          cd backend
+          mkdir -p src/main/resources
+          printf '%s\n' "$1" > src/main/resources/version.txt
+          ./gradlew --no-daemon --max-workers=2 test bootJar
+          sudo -n /usr/local/sbin/sesac-api-deploy < build/libs/app.jar
+          BUILD_ON_EC2
