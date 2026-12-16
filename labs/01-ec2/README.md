@@ -86,12 +86,12 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 ### 1 · Actions에서 내 EC2에 빌드 지시하기
 
-**필수 설정** · [`automation.md`의 1단계](automation.md#1--github와-ec2-연결)에서 Actions가 EC2에 접속할 SSH 키와 GitHub 환경, AWS 역할과 변수를 등록합니다.
+**필수 설정** · [`automation.md`의 1단계](automation.md#1--github와-ec2-연결)에서 Actions가 EC2에 직접 SSH로 접속할 키, 공인 IPv4와 보안 그룹을 설정합니다. AWS 역할은 2B에서 S3를 쓸 때 설정합니다.
 
 #### 1 배포 실행
 
 1. **GitHub → Settings → Secrets and variables → Actions → Variables**에서 `EC2_DEPLOY_STAGE=1`을 설정합니다.
-2. **Actions → 1 · SSH + EC2 빌드 → Run workflow → main**을 실행합니다. **러너**는 워크플로를 실행하는 컴퓨터입니다. 러너가 SSH로 지시하면 EC2가 Gradle로 빌드하고 서비스를 재시작합니다. 로그의 `App is UP.`과 브라우저에 남아 있는 메시지를 확인합니다. [실행 설정 파일](../../.github/workflows/deploy-01-ssh-build.yml)
+2. **Actions → 1 · SSH + EC2 빌드 → Run workflow → main**을 실행합니다. **러너**는 워크플로를 실행하는 컴퓨터입니다. 러너가 EC2의 공인 IPv4에 SSH로 연결해 지시하면 EC2가 Gradle로 빌드하고 서비스를 재시작합니다. 로그의 `App is UP.`과 브라우저에 남아 있는 메시지를 확인합니다. [실행 설정 파일](../../.github/workflows/deploy-01-ssh-build.yml)
 
 ### 2A · Actions에서 빌드하고 SCP로 전달하기
 
@@ -99,12 +99,12 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 ### 2B · S3로 JAR 전달하기
 
-**필수 설정** · [`automation.md`의 2B](automation.md#2b--비공개-s3-버킷과-권한-설정)에서 비공개 버킷을 만들고, IAM 역할의 읽기·쓰기 권한과 `S3_BUCKET` 변수를 설정합니다. **S3**는 파일을 객체로 보관하는 AWS 서비스입니다.
+**필수 설정** · [`automation.md`의 2B](automation.md#2b--비공개-s3-버킷과-권한-설정)에서 비공개 버킷을 만들고, GitHub용 AWS 역할과 S3 읽기·쓰기 권한을 설정합니다. **S3**는 파일을 객체로 보관하는 AWS 서비스입니다.
 
 #### 2B 배포 실행
 
 1. `EC2_DEPLOY_STAGE=2`를 확인합니다. **Actions → 2 · Actions 빌드 + SCP / S3 + SSH → Run workflow → main**에서 `transfer=s3`를 선택합니다. Actions가 JAR를 올리고, EC2가 SSH 지시를 받아 S3에서 내려받습니다.
-2. **S3 → 버킷 → Objects**에 `releases/v1/app.jar`가 생기고, Actions에 다운로드 로그와 `App is UP.`이 나오면 성공입니다. 이 JAR는 3단계 롤백에 사용합니다.
+2. **S3 → 버킷 → Objects**에 `releases/v1/app.jar`가 생기고, Actions에 다운로드 로그와 `App is UP.`이 나오면 성공입니다. 이 JAR는 3단계 롤백에 사용합니다. 성공을 확인한 뒤 **EC2 보안 그룹에서 실습용 TCP 22 인바운드를 삭제**합니다.
 
 ### 3 · Run Command로 배포하고 롤백하기
 
