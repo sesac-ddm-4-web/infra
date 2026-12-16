@@ -68,6 +68,11 @@ GitHub 환경 비밀 두 개와 `EC2_HOST`를 확인합니다. **이어서 진�
 
 1. **EC2 보안 그룹**에서 1~2B에 열었던 **SSH(TCP 22)** 인바운드를 삭제했는지 확인합니다. **AWS 콘솔 → Systems Manager → Documents → Create document → Command or Session**에서 **Command**, 형식 **JSON**을 선택합니다. `sesac-day1-deploy-내실습ID`처럼 이름을 정하고 [배포 문서](ssm/deploy-document.json)를 붙여 넣어 만듭니다.
 2. **IAM → Users**에서 2B에 사용한 실습 사용자를 열고 **Permissions → Add permissions → Create inline policy → JSON**에 [Run Command 권한](iam/github-run-command-permissions.json)을 넣습니다. `<ACCOUNT_ID>`, `<REGION>`, `<INSTANCE_ID>`, `<SSM_DOC>`를 내 값으로 바꿉니다.
-3. **GitHub → Settings → Secrets and variables → Actions → Variables**에 `SSM_DOC`(만든 문서 이름)와 `INSTANCE_ID`(0A의 EC2 인스턴스 ID)를 추가합니다. 액세스 키는 2B에서 등록한 값을 그대로 사용합니다.
+3. **GitHub**에서 Run Command에 필요한 값으로 바꿉니다. 2B의 배포가 끝난 뒤 SSH 전용 값은 바로 삭제합니다.
+
+   | 등록 위치 | 3단계에서 할 일 |
+   |---|---|
+   | **Settings → Secrets and variables → Actions → Variables** | `SSM_DOC`(만든 문서 이름)와 `INSTANCE_ID`(0A의 EC2 인스턴스 ID)를 추가하고 `EC2_HOST`를 삭제합니다. `AWS_REGION`과 `S3_BUCKET`은 계속 사용합니다. |
+   | **Settings → Environments → day1-ec2 → Environment secrets** | `EC2_SSH_PRIVATE_KEY`와 `EC2_SSH_KNOWN_HOSTS`를 삭제합니다. `AWS_ACCESS_KEY_ID`와 `AWS_SECRET_ACCESS_KEY`는 계속 사용합니다. |
 
 `SSM_DOC`가 생성한 문서 이름과 같은지 확인합니다. **이어서 진행** · [README에서 3단계 배포·롤백 실행](README.md#3-배포와-롤백-실행)

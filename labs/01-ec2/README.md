@@ -107,7 +107,7 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 ### 3 · Run Command로 배포하고 롤백하기
 
-**필수 설정** · [2B에서 v1 JAR를 보관](#2b-배포-실행)한 뒤 [`automation.md`의 3단계](automation.md#3--run-command-연결)에서 Run Command 문서를 만들고 2B의 실습 사용자에 실행 권한을 추가합니다. **Run Command**는 AWS Systems Manager가 EC2에 원격 명령을 실행하도록 지시하는 기능입니다.
+**필수 설정** · [2B에서 v1 JAR를 보관](#2b-배포-실행)한 뒤 [`automation.md`의 3단계](automation.md#3--run-command-연결)에서 Run Command 문서와 실행 권한을 설정합니다. 새 GitHub 변수를 추가할 때 SSH에 사용한 변수와 비밀도 정리합니다. **Run Command**는 AWS Systems Manager가 EC2에 원격 명령을 실행하도록 지시하는 기능입니다.
 
 #### 3 배포와 롤백 실행
 
@@ -138,6 +138,6 @@ done
 
 ### 실습 종료 · 내가 만든 리소스 정리하기
 
-1. **GitHub**에서 실행 종료를 확인하고 `day1-ec2` 환경과 실습용 Actions 변수를 지웁니다. 계정의 **SSH and GPG keys**에서 0A 실습용으로 새로 등록한 `sesac-day1-ec2` 키도 삭제합니다.
+1. **GitHub**에서 실행 종료를 확인한 뒤 실습용 Actions 변수 `EC2_DEPLOY_STAGE`, `AWS_REGION`, `S3_BUCKET`, `SSM_DOC`, `INSTANCE_ID`와 `day1-ec2` 환경을 삭제합니다. 계정의 **SSH and GPG keys**에서 0A 실습용으로 새로 등록한 `sesac-day1-ec2` 키도 삭제합니다.
 2. **AWS 콘솔**에서 내 인스턴스 ID를 대조한 뒤 종료합니다. 상태가 `Terminated`이고 불필요한 볼륨과 보안 그룹이 남지 않았는지 확인합니다.
 3. **IAM → Users → 실습 사용자 → Security credentials**에서 실습용 **액세스 키를 삭제**합니다. 직접 만든 실습 사용자와 Run Command 문서를 삭제하고, 2B에서 만든 S3 버킷을 비운 뒤 삭제합니다. 직접 만든 EC2 역할도 정리합니다. 배정 자원의 회수는 강사 안내를 따릅니다.
