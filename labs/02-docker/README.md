@@ -128,6 +128,24 @@ curl -fsS http://localhost:8080/health
 2. lab down 후 APP_REVISION="$SHA" lab up -d --no-build를 실행하고, 서비스가 준비되면 같은 메시지가 남았는지 확인합니다.
 3. 선택: **APP_IMAGE=sesac-infra:jib lab up -d --no-build --force-recreate app**으로 앱 이미지만 Jib 결과로 바꿉니다. 기존 DB 볼륨의 메시지와 /version이 그대로인지 확인합니다.
 
+### 관찰 · 컨테이너를 교체할 때 요청은 어디로 갈까?
+
+**로컬 PC의 터미널 A**에서 아래 명령으로 앱 응답을 관찰합니다. Compose와 `lab` 함수를 실행한 **터미널 B**에서 `lab up -d --no-build --force-recreate app`을 실행합니다. DB는 계속 실행하고 앱 컨테이너만 교체합니다.
+
+~~~bash
+for attempt in {1..60}; do
+  date '+%H:%M:%S'
+  curl -fsS --connect-timeout 1 --max-time 2 http://localhost:8080/health \
+    || printf '요청 실패\n'
+  printf '\n'
+  sleep 1
+done
+~~~
+
+교체 중의 요청 실패와 새 앱이 준비된 뒤의 UP을 구분하고, 브라우저에서 같은 메시지가 남았는지 확인합니다. 중단이 관찰 간격보다 짧으면 실패를 포착하지 못할 수 있습니다. 이번 구성의 호스트 포트 8080은 앱 컨테이너 한 개에 연결되어 있습니다. 무중단 배포에서는 기존 앱을 유지한 채 새 앱을 준비하고, **로드 밸런서**(요청을 여러 실행 대상으로 분산하는 장치)가 정상 응답하는 앱으로 요청을 넘깁니다. 이 요청 전환은 3회차의 ECS와 ALB 실습으로 이어집니다. 관찰을 먼저 끝내려면 **Ctrl+C**를 누릅니다.
+
+### 종료 · 컨테이너와 네트워크 정리
+
 수업이 끝나면 lab down으로 컨테이너와 네트워크를 정리합니다. 실습 데이터까지 의도적으로 지울 때만 lab down -v(Compose 볼륨)와 docker volume rm sesac-day2-db(수동 실습 볼륨)를 사용합니다. 수동 실습 네트워크는 docker network rm sesac-day2로 정리합니다.
 
 | 현상 | 먼저 확인할 곳 |
