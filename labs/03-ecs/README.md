@@ -15,7 +15,7 @@
 
 강사가 안내한 3회차 저장소의 **루트**에서 시작합니다. 수업용 코드와 워크플로를 가져온 내 GitHub 저장소의 기본 브랜치는 `main`으로 둡니다. 로컬 PC에 Docker, Git, Bash, Python 3, AWS CLI v2가 필요합니다. Terraform은 4에서 사용합니다. 명령은 같은 **로컬 Bash 터미널**에서 실행합니다. 실제 AWS 작업은 배정받은 계정과 리전에서 진행합니다.
 
-1. **AWS 콘솔**에서 계정 ID와 리전을 확인합니다. 배정표에서 ECS 클러스터·ALB·초기화된 RDS·Actions 배포 역할과 2A용 서브넷·보안 그룹·인스턴스 프로파일을 찾습니다. [개인 배정표 항목](instructor.md#사전-점검과-개인-배정표)
+1. **AWS 콘솔**에서 계정 ID와 리전을 확인합니다. 배정표에서 ECS 클러스터·ALB·초기화된 RDS와 2A용 서브넷·보안 그룹·인스턴스 프로파일을 찾습니다. Actions용 IAM 액세스 키는 2B 롤링에서 등록합니다. [개인 배정표 항목](instructor.md#사전-점검과-개인-배정표)
 2. **로컬 PC**에서 아래 명령을 실행하고, 복사한 `.env`에 배정값을 입력합니다. 이미 `.env`가 있다면 값을 확인하고 재사용합니다. `DB_PRIVATE_IP`는 2A에서 채웁니다. `ALB_DNS`와 `RDS_ENDPOINT`에는 포트 없는 호스트 이름을, `DB_SECRET_ARN`에는 비밀번호를 보관한 AWS Secret의 식별자만 넣습니다. [환경 변수 예제](lab.env.example)
 
    ~~~bash
@@ -68,14 +68,7 @@ TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 stateless
    | 접속·역할 | 키 페어 없이 생성 · 배정받은 DB IAM 인스턴스 프로파일 |
    | Advanced details → User data | `/tmp/db-init.sh` 내용 붙여넣기 |
 
-3. 상태 검사 통과 후 **Connect → Session Manager**로 접속합니다. **DB EC2 셸**에서 아래를 실행합니다. `status: done`과 `active`를 확인합니다.
-
-   ~~~bash
-   sudo cloud-init status --wait
-   sudo systemctl is-active postgresql
-   ~~~
-
-4. **AWS 콘솔** 인스턴스 상세의 **Private IPv4 address**를 로컬 `.env`의 `DB_PRIVATE_IP`에 넣습니다. **로컬 PC**에서 설정을 다시 읽고 같은 이미지를 사용하는 Task Definition JSON을 출력합니다.
+3. 상태 검사 통과 후 **AWS 콘솔** 인스턴스 상세의 **Private IPv4 address**를 로컬 `.env`의 `DB_PRIVATE_IP`에 넣습니다. **로컬 PC**에서 설정을 다시 읽고 같은 이미지를 사용하는 Task Definition JSON을 출력합니다.
 
    ~~~bash
    set -a
@@ -85,6 +78,13 @@ TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 stateless
    ~~~
 
 [ECS 콘솔에서 기존 EC2 Service에 새 리비전 적용](ecs-console.md#3-기존-service-갱신)을 마칩니다. **브라우저**에서 `http://<ALB_DNS 값>`을 다시 열고 **실습 메시지 불러오기**를 누릅니다. 입력칸이 열리면 **EC2 DB용 메시지**를 한 건 저장합니다. 목록에 보이면 성공입니다. 앱은 사설 PostgreSQL EC2의 5432번 포트에 연결합니다.
+
+DB 기동 상태를 확인해야 하면 **AWS 콘솔 → EC2 → 내 DB 인스턴스 → Connect → Session Manager**를 엽니다. **Session Manager**는 Systems Manager에서 인스턴스 셸에 접속하는 기능입니다. **DB EC2 셸**에서 부팅 초기화와 PostgreSQL이 각각 `status: done`, `active`인지 확인합니다.
+
+~~~bash
+sudo cloud-init status --wait
+sudo systemctl is-active postgresql
+~~~
 
 ### 2B. 같은 ECS Service를 내 RDS로 전환
 
@@ -100,7 +100,7 @@ TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 rds
 
 #### 2B 관찰 · ECS on EC2 롤링 배포
 
-[배정받은 역할로 GitHub Actions를 연결](automation.md)한 뒤 [롤링 관찰](rolling.md)을 진행합니다. `main` 변경에 따라 **같은 RDS를 사용한 채 앱 Task가 교체**되는 과정을 확인합니다.
+[실습용 IAM 액세스 키로 GitHub Actions를 연결](automation.md)한 뒤 [롤링 관찰](rolling.md)을 진행합니다. `main` 변경에 따라 **같은 RDS를 사용한 채 앱 Task가 교체**되는 과정을 확인합니다.
 
 ### 3. Fargate에서 같은 이미지와 RDS 사용
 
@@ -145,6 +145,7 @@ iac test -no-color -verbose
 ### 실습 종료 · 내 리소스 정리
 
 1. 실제 Terraform을 적용했다면 [선택 스택 정리](terraform/README.md#4-선택-스택-정리)를 먼저 마칩니다. Actions 배포를 켰다면 `ECS_LAB_DEPLOY_ENABLED`를 삭제하고 진행 중인 실행이 끝났는지 확인합니다.
-2. **AWS 콘솔 → ECS → Services**에서 내가 만든 두 Service의 원하는 Task 수를 0으로 바꾸고, 실행 중인 Task가 0이면 Service를 삭제합니다.
-3. **EC2 → Instances**에서 내 2A DB EC2의 ID를 대조해 종료하고 남은 실습 볼륨을 확인합니다. 다른 실습 환경이 내 이미지를 사용하지 않으면 **ECR**에서 만든 저장소와 이미지를 정리합니다.
-4. **계정 ID와 실습 ID**를 강사에게 전달합니다. 배정받은 ECS 호스트·ALB·NAT·RDS·Secret은 강사가 정리합니다. [강사 정리 절차](instructor.md#정리)
+2. **GitHub Settings**에서 `day3-ecs` 환경을 삭제해 두 키를 지우고, [등록한 Actions 배포 변수](automation.md)도 정리합니다. 저장소의 다른 워크플로가 공유하는 변수는 유지합니다.
+3. **AWS 콘솔 → ECS → Services**에서 내가 만든 두 Service의 원하는 Task 수를 0으로 바꾸고, 실행 중인 Task가 0이면 Service를 삭제합니다.
+4. **EC2 → Instances**에서 내 2A DB EC2의 ID를 대조해 종료하고 남은 실습 볼륨을 확인합니다. 다른 실습 환경이 내 이미지를 사용하지 않으면 **ECR**에서 만든 저장소와 이미지를 정리합니다.
+5. **계정 ID와 실습 ID**를 강사에게 전달합니다. 강사가 Actions용 IAM 액세스 키와 배정받은 ECS 호스트·ALB·NAT·RDS·Secret을 정리합니다. [강사 정리 절차](instructor.md#정리)

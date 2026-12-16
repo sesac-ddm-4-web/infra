@@ -29,7 +29,7 @@
 | 로드 밸런서 | `ALB_DNS`(포트 없는 DNS), `EC2_TARGET_GROUP_ARN`, `FARGATE_TARGET_GROUP_ARN` |
 | 학생이 만들 DB EC2 | `VPC_CIDR`, DB 사설 서브넷 ID, DB EC2 보안 그룹, EC2 인스턴스 프로파일, 인스턴스 유형·스토리지 |
 | 사설 RDS | 사전 초기화한 개인 DB의 `RDS_ENDPOINT`(포트 없는 DNS), 개인 앱 `DB_SECRET_ARN` |
-| GitHub Actions | 학생 실습 저장소 주소, 사전 생성한 `ECS_DEPLOY_ROLE_ARN` |
+| GitHub Actions | 학생 실습 저장소 주소, 3회차 배포 전용 IAM 액세스 키 |
 
 ### 1. 학생별 VPC, ALB와 ECS 용량
 
@@ -117,11 +117,10 @@ bash labs/03-ecs/scripts/bootstrap-rds.sh
 
 ### 무중단 배포 비교와 롤링 관찰
 
-**수업 전 배포 역할 준비**
+**수업 전 Actions용 IAM 액세스 키 준비**
 
-1. 학생별 GitHub 실습 저장소 주소와 배정 AWS 계정을 확인합니다. **IAM → Identity providers**에 GitHub OIDC 공급자가 없다면 URL `https://token.actions.githubusercontent.com`, Audience `sts.amazonaws.com`으로 추가합니다.
-2. [OIDC 신뢰 정책](../01-ec2/iam/oidc-trust.json)으로 학생별 배포 역할을 만듭니다. `<ACCOUNT_ID>`와 `<EXACT_REPO_ENV_SUBJECT>`를 배정 계정과 `repo:OWNER/REPO:environment:day3-ecs`로 채웁니다. 저장소에서 불변 subject를 사용한다면 해당 형식을 적용합니다. [GitHub OIDC subject 형식](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)
-3. [ECR·ECS 배포 정책](iam/github-release-permissions.json)에 배정 리전·계정·ECR·클러스터·EC2 및 Fargate Service 이름과 **실행 역할의 전체 경로와 이름**을 채워 역할에 붙입니다. 배포 역할 ARN을 학생에게 전달합니다.
+1. 배정 AWS 계정의 **IAM → Users**에서 콘솔 로그인 권한 없이 3회차 배포 전용 사용자를 만듭니다. [ECR·ECS 배포 정책](iam/github-release-permissions.json)에 리전·계정·ECR·클러스터·EC2 및 Fargate Service 이름과 **실행 역할의 전체 경로와 이름**을 채워 사용자에 붙입니다.
+2. 사용자 상세의 **Security credentials → Create access key**에서 키를 발급합니다. 키 ID와 시크릿 키는 학생 본인에게만 전달합니다.
 
 2B에서 RDS 연결을 확인한 뒤 [Actions 연결](automation.md)과 [롤링 관찰](rolling.md)을 약 25분 진행합니다. 목표 Task 1개, 최소 100%, 최대 200%와 두 Task를 띄울 EC2 여유 자원·서브넷 IP를 미리 확인합니다.
 
@@ -129,6 +128,6 @@ bash labs/03-ecs/scripts/bootstrap-rds.sh
 
 ### 정리
 
-1. 학생은 자신의 ECS Service 두 개, 2A에서 만든 DB EC2·볼륨, ECR 저장소를 정리합니다. Terraform을 실제 적용했다면 선택 스택부터 삭제합니다. 배정표의 **계정 ID와 실습 ID**로 완료 여부를 대조합니다.
+1. 학생은 GitHub 배포 설정과 자신의 ECS Service 두 개, 2A에서 만든 DB EC2·볼륨, ECR 저장소를 정리합니다. Terraform을 실제 적용했다면 선택 스택부터 삭제합니다. 배정표의 **계정 ID와 실습 ID**로 대조하고, 강사는 배포 전용 사용자의 액세스 키와 사용자를 삭제합니다.
 2. 강사는 학생 계정마다 배정한 수동 환경을 회수합니다. 남은 ECS Service·호스트·클러스터 → ALB·대상 그룹 → RDS와 남은 스냅샷 → NAT·EIP → 서브넷·VPC 순으로 실습 자원을 확인합니다. RDS는 데이터 보존 방침을 확인한 뒤 종료하고, 다른 의존성이 해제된 앱 Secret, 로그 그룹과 전용 역할도 정리합니다.
 3. 같은 계정에서 교육용으로 계속 운영할 자원이 있으면 별도 명단으로 남깁니다. 실습용 RDS·EC2·로드 밸런서·NAT·EIP가 남아 비용이 계속 발생하는지 계정별로 확인합니다.
