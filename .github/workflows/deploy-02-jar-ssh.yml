@@ -6,8 +6,8 @@ on:
       transfer:
         description: "JAR 전달 방식 (both면 한 JAR로 두 방식 실습)"
         type: choice
-        options: [both, scp, s3]
-        default: both
+        options: [scp, both, s3]
+        default: scp
         required: true
 
 permissions:

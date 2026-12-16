@@ -4,10 +4,7 @@
     {
       "Effect": "Allow",
       "Action": "s3:GetObject",
-      "Resource": [
-        "arn:aws:s3:::<BUCKET>/manual/*/app.jar",
-        "arn:aws:s3:::<BUCKET>/releases/*/app.jar"
-      ]
+      "Resource": "arn:aws:s3:::<BUCKET>/releases/*/app.jar"
     }
   ]
 }

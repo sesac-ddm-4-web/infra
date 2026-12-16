@@ -3,11 +3,6 @@
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": "s3:PutObject",
-      "Resource": "arn:aws:s3:::<BUCKET>/releases/*/app.jar"
-    },
-    {
-      "Effect": "Allow",
       "Action": "ssm:StartSession",
       "Resource": [
         "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:instance/<INSTANCE_ID>",
