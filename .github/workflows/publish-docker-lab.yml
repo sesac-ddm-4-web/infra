@@ -1,0 +1,62 @@
+name: "02 · Publish Docker lab image"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - ".dockerignore"
+      - "labs/02-docker/Dockerfile"
+      - ".github/workflows/publish-docker-lab.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: day2-ghcr-release
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' && vars.DAY2_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BUILDER: ${{ vars.DAY2_BUILDER || 'dockerfile' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: ${{ env.BUILDER == 'jib' }}
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Publish the tested image to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          case "$BUILDER" in
+            dockerfile)
+              docker build --platform linux/amd64 -f labs/02-docker/Dockerfile \
+                --build-arg "APP_REVISION=$GITHUB_SHA" \
+                --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+                -t "$repo:day2" -t "$repo:dockerfile" .
+              docker push "$repo:dockerfile"
+              docker push "$repo:day2"
+              ;;
+            jib)
+              cd backend
+              ./gradlew --no-daemon "-PappRevision=$GITHUB_SHA" -PjibArch=amd64 \
+                "-Djib.to.image=$repo:day2" -Djib.to.tags=jib \
+                "-Djib.container.labels=org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+                test jib
+              ;;
+            *) echo 'DAY2_BUILDER must be dockerfile or jib.' >&2; exit 2 ;;
+          esac
+          printf 'Published %s:day2 using %s at %s\n' "$repo" "$BUILDER" "$GITHUB_SHA"
