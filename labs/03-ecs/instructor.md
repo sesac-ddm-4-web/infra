@@ -1,24 +1,24 @@
 # 강사 안내 · 3회차 학생별 AWS 환경
 
-학생에게 **기관이 관리하는 개인 실습 계정과 제한된 실습 역할**을 배정합니다. 같은 템플릿으로 계정별 VPC·IAM·로드 밸런서·ECS 호스트·로그 그룹을 준비하고, 사설 RDS에 앱 계정과 스키마까지 초기화합니다. 학생은 해당 계정에서 ECR 저장소, ECS Service 두 개, 2A의 DB EC2를 직접 만듭니다. 수동 환경의 동일한 이미지와 RDS로 실행 방식을 비교한 뒤 Terraform은 전원이 모의 계획을 확인합니다.
+학생에게 **개인 실습 계정과 제한된 실습 역할**을 배정합니다. VPC·로드 밸런서·ECS 호스트·로그 그룹·Actions 배포 역할과 초기화한 RDS를 미리 준비합니다. 학생은 ECR 저장소, ECS Service 두 개, 2A의 DB EC2를 만듭니다.
 
 | 구간 | 진행 시간 |
 |---|---:|
 | 개요·개인 콘솔 및 CLI 계정 확인 | 35분 |
 | 개인 ECR 업로드·ECS on EC2 배포 | 80분 |
 | PostgreSQL EC2와 RDS 전환 | 85분 |
-| 서버리스 이론 | 20분 |
+| 2B · 무중단 배포 전략 비교·EC2 롤링 관찰 | 25분 |
+| 서버리스와 Fargate 소개 | 5분 |
 | Fargate 비교 | 55분 |
-| 무중단 배포 세 방식 비교·롤링 배포 관찰 | 25분 |
-| Terraform 모의 계획 | 65분 |
+| Terraform 모의 계획 | 30분 |
 | 실습 리소스 정리·회고 | 60분 |
-| 휴식·기동 대기 여유 | 55분 |
+| 휴식·개별 실습 대기 여유 | 105분 |
 
 ### 사전 점검과 개인 배정표
 
 - 학생과 같은 역할로 리허설합니다. ECR 저장소 생성·push, ECS Task Definition 등록 및 Service 생성·갱신·정리, 실습용 DB EC2 시작·종료와 Session Manager 콘솔 접속이 되는지 확인합니다. ECR 인증 토큰과 대상 리소스 접근, 지정된 EC2 프로파일과 ECS 실행 역할의 `iam:PassRole`(서비스에 역할을 넘기는 권한), 서비스 연결 역할과 계정별 EC2·Fargate 용량을 확인합니다.
 - 학생 인증은 수업에서 발급한 임시 자격을 사용합니다. 실습 중 콘솔과 CLI의 계정이 맞는지 먼저 확인할 수 있도록 개인별 이름과 식별자 목록을 전달합니다. 앱 Secret은 ARN만 전달하고 관리자 Secret의 값과 권한은 초기화 담당자에게 둡니다.
-- 수업 전에 개인 계정 하나에서 **ECR 업로드 → ECS on EC2 → DB EC2 → RDS → Fargate**를 끝까지 검증합니다. 앱 요청과 부트스트랩이 사설 서브넷의 외부 연결에 의존하므로, 테스트 박스의 CLI 권한과 실제 ECS·EC2 연결을 각각 확인합니다. RDS 초기화 후 수업용 메시지는 비워 둡니다.
+- 수업 전에 개인 계정 하나에서 **ECR 업로드 → ECS on EC2 → DB EC2 → RDS → Actions 롤링 → Fargate**를 검증합니다. 앱 Task와 DB 초기화 호스트의 외부 연결도 점검합니다. RDS 초기화 후 수업용 메시지는 비워 둡니다.
 - 로컬 Docker와 AWS CLI, Bash, Python 3, Terraform 1.12와 공급자 다운로드를 사전 점검합니다. x86_64 이미지 빌드가 막히는 경우에는 승인된 수업 소스의 같은 Linux x86_64 이미지를 그 학생의 ECR에 같은 커밋 SHA 태그로 준비해 배포 실습을 계속할 수 있습니다. 전달할 때 이미지 digest와 커밋 SHA를 같이 기록합니다.
 
 | 전달 항목 | 개인 배정값 |
@@ -29,6 +29,7 @@
 | 로드 밸런서 | `ALB_DNS`(포트 없는 DNS), `EC2_TARGET_GROUP_ARN`, `FARGATE_TARGET_GROUP_ARN` |
 | 학생이 만들 DB EC2 | `VPC_CIDR`, DB 사설 서브넷 ID, DB EC2 보안 그룹, EC2 인스턴스 프로파일, 인스턴스 유형·스토리지 |
 | 사설 RDS | 사전 초기화한 개인 DB의 `RDS_ENDPOINT`(포트 없는 DNS), 개인 앱 `DB_SECRET_ARN` |
+| GitHub Actions | 학생 실습 저장소 주소, 사전 생성한 `ECS_DEPLOY_ROLE_ARN` |
 
 ### 1. 학생별 VPC, ALB와 ECS 용량
 
@@ -52,7 +53,7 @@
 
 1. 위 서브넷과 보안 그룹을 만들고, 두 공개 서브넷에서 internet-facing ALB를 생성합니다.
 2. **EC2 → Target Groups**에서 유형 **IP**, HTTP 8080, 헬스 체크 /health, 정상 코드 200인 그룹을 두 개 만듭니다. ALB HTTP 80 리스너는 EC2용 그룹, HTTP 8080 리스너는 Fargate용 그룹에 연결합니다. ECS가 대상 Task를 등록합니다.
-3. ECS Cluster에 Amazon ECS 최적화 Linux 2023 x86_64 AMI 기반 t3.medium 호스트를 앱 사설 서브넷으로 하나 등록합니다. 실습 Task가 두 개 겹치는 동안 CPU·메모리·ENI 여유가 있는지 확인합니다. 서비스 생성 스크립트는 EC2 또는 Fargate launch type을 명시합니다.
+3. ECS Cluster에 Amazon ECS 최적화 Linux 2023 x86_64 AMI 기반 t3.medium 호스트를 앱 사설 서브넷으로 하나 등록합니다. 실습 Task가 두 개 겹치는 동안 CPU·메모리·ENI 여유가 있는지 확인합니다. 학생은 [ECS 콘솔](ecs-console.md)에서 EC2 또는 Fargate의 launch type을 선택합니다.
 4. CloudWatch Logs의 개인 로그 그룹은 보존 기간 7일 정도로 미리 생성합니다. 비공개 ECR 저장소는 학생이 콘솔에서 **Immutable** 태그로 만들도록 이름과 권한을 안내합니다.
 5. IAM 역할은 다음처럼 분리합니다. ECS Task Execution Role은 이미지를 가져오고 로그를 보내고 Secret을 읽는 역할입니다. Spring 앱에는 AWS API 호출용 Task Role을 부여할 필요가 없습니다.
 
@@ -112,25 +113,19 @@ bash labs/03-ecs/scripts/bootstrap-rds.sh
 
 전원 실습에서 [학생 안내의 모의 계획](README.md#4-terraform-모의-계획-비교--전원)을 실행합니다. IAM 자격 증명이나 AWS 리소스 생성 권한 없이 `terraform test -verbose`로 두 계획을 읽습니다. 초기화 계획은 Task 0과 임시 DB 규칙, 서비스 계획은 Task 1과 해당 규칙 없음이 확인돼야 합니다.
 
-실제 적용은 선택입니다. 새 VPC·NAT·ALB·ECS 호스트·RDS의 비용과 용량, 생성과 삭제 권한, 정리 시간을 확보한 개인 실습 계정에서만 수행합니다. 2단계 적용 사이 새 RDS를 초기화해야 하므로 담당자의 SSM 터널과 두 Secret 권한을 확인합니다. 생성을 마친 계정은 별도 Terraform 스택을 먼저 제거하고, 참조 중인 ECR 이미지와 앱 Secret은 이후 정리합니다.
+[Terraform 실제 적용](terraform/README.md)은 선택입니다. 새 VPC·NAT·ALB·ECS 호스트·RDS의 비용과 용량, 생성과 삭제 권한, 정리 시간을 확보한 개인 실습 계정에서만 수행합니다. 두 번의 적용 사이에 새 RDS를 초기화하므로 담당자의 SSM 터널과 두 Secret 권한을 확인합니다. 별도 Terraform 스택을 먼저 제거하고, 참조 중인 ECR 이미지와 앱 Secret은 이후 정리합니다.
 
 ### 무중단 배포 비교와 롤링 관찰
 
-Fargate에서 같은 이미지·RDS의 응답을 확인한 뒤, [배포 전략 실습](rolling.md)을 약 25분 진행합니다. 1회차의 프로세스 재시작과 2회차의 앱 컨테이너 재생성을 떠올리게 한 다음 새 버전 준비, 정상 응답 확인, 요청 전환, 기존 요청 마무리의 순서로 설명합니다. 롤링·블루그린·카나리는 같은 브라우저·ALB·앱·DB 배치에서 실행 대상과 요청 비율이 어떻게 달라지는지 비교합니다.
+**수업 전 배포 역할 준비**
 
-- 실습 전 기존 Fargate Service의 `minimumHealthyPercent=100`, `maximumPercent=200`과 두 Task가 겹쳐 실행될 할당량·서브넷 IP를 확인합니다. 목표 Task 1개를 유지하면서 새 Task 1개가 추가됩니다. 롤링 교체에서 신구 버전이 함께 응답하는 모습과 요청 비율을 제어하는 카나리를 구분해 설명합니다.
-- 학생은 ALB 8080의 `/version`을 먼저 연속 조회하고, 다른 로컬 터미널에서 인사말 변경을 커밋해 새 이미지를 배포합니다. `/health`, 새 SHA, 기존 RDS 메시지, ECS Task 교체와 대상 그룹의 Healthy·Draining을 함께 확인합니다. Draining과 앱의 정상 종료 시간을 함께 점검하고, 신구 앱이 같은 DB 스키마를 읽고 쓸 수 있어야 함을 짚습니다.
-- 관찰 결과에는 이전·신규 SHA의 표본 수와 오류 수를 기록합니다. 1초 표본의 오류 0개는 해당 관찰 구간의 결과입니다. 실패가 있었다면 시각을 기준으로 대상 그룹·서비스 이벤트·앱 로그를 확인합니다. 이전 Task Definition ARN을 기록해 복구하고, 자동 롤백으로 안정화한 상태와 새 버전 성공을 각각 확인합니다.
-- 시간이 부족하면 사전에 준비한 v1·v2 이미지를 가진 강사 환경에서 같은 배포를 시연하고 학생은 요청 관찰과 콘솔 상태 해석을 수행합니다. 블루그린·카나리는 도식과 비교표를 읽고 트래픽 전환·관측·추가 자원을 설명합니다.
+1. 학생별 GitHub 실습 저장소 주소와 배정 AWS 계정을 확인합니다. **IAM → Identity providers**에 GitHub OIDC 공급자가 없다면 URL `https://token.actions.githubusercontent.com`, Audience `sts.amazonaws.com`으로 추가합니다.
+2. [OIDC 신뢰 정책](../01-ec2/iam/oidc-trust.json)으로 학생별 배포 역할을 만듭니다. `<ACCOUNT_ID>`와 `<EXACT_REPO_ENV_SUBJECT>`를 배정 계정과 `repo:OWNER/REPO:environment:day3-ecs`로 채웁니다. 저장소에서 불변 subject를 사용한다면 해당 형식을 적용합니다. [GitHub OIDC subject 형식](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)
+3. [ECR·ECS 배포 정책](iam/github-release-permissions.json)에 배정 리전·계정·ECR·클러스터·EC2 및 Fargate Service 이름과 **실행 역할의 전체 경로와 이름**을 채워 역할에 붙입니다. 배포 역할 ARN을 학생에게 전달합니다.
 
-### 선택. 개인 환경의 배포 자동화
+2B에서 RDS 연결을 확인한 뒤 [Actions 연결](automation.md)과 [롤링 관찰](rolling.md)을 약 25분 진행합니다. 목표 Task 1개, 최소 100%, 최대 200%와 두 Task를 띄울 EC2 여유 자원·서브넷 IP를 미리 확인합니다.
 
-1. GitHub 기본 브랜치에 .github/workflows/deploy-ecs-lab.yml을 둡니다. day3-ecs GitHub Environment에는 main만 허용하도록 설정합니다.
-2. AWS에서 GitHub OIDC 역할을 만들고 exact 저장소·환경 subject와 sts.amazonaws.com audience로 제한합니다. [OIDC 조건](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)을 확인하고 [예시 권한](iam/github-release-permissions.json)의 자리표시자를 개인 실습 ARN으로 바꿉니다.
-3. [워크플로](../../.github/workflows/deploy-ecs-lab.yml)의 `vars.*` 항목에 있는 개인 실습 설정값을 Repository variables로 등록하고 `ECS_DEPLOY_ROLE_ARN`을 추가합니다. 고정된 환경과 Role 검증이 끝나면 ECS_LAB_DEPLOY_ENABLED=true로 설정합니다. 비밀번호 원문은 GitHub에 등록하지 않습니다.
-4. **Actions → 03 · Manual ECS release → Run workflow**에서 이미 생성한 수동 EC2 또는 Fargate Service만 선택합니다. 워크플로는 RDS에 연결된 기존 Service의 이미지만 갱신합니다. ALB 허용 CIDR에서 /version을 확인합니다.
-
-직전 정상 Task Definition ARN을 저장해 두면 서비스 업데이트 시 그 ARN을 지정해 실습용 복구가 가능합니다. 서비스가 롤백으로 안정화해도, 요청했던 새 ARN과 달라졌으면 스크립트는 성공으로 처리하지 않습니다.
+학생은 ALB 80에서 연속 응답을 관찰하면서 내 저장소 main에 인사말 변경을 반영합니다. 새 리비전이 같은 RDS 설정을 유지하고 이미지 주소를 바꾸는지 확인합니다. 이전 리비전은 복구에 사용합니다. Actions 실행 Summary의 이미지 주소를 3단계 Fargate 실습에서 재사용합니다. 블루그린·카나리는 같은 위치에서 요청 전환 방식을 비교합니다.
 
 ### 정리
 

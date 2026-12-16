@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
@@ -86,6 +87,22 @@ def db_user_data(env):
     return template
 
 
+def replace_image(task, image):
+    if not re.fullmatch(IMAGE, image):
+        raise ValueError("Set IMAGE_URI to an ECR image digest")
+    # DescribeTaskDefinition includes metadata that RegisterTaskDefinition does not accept.
+    metadata = {
+        "taskDefinitionArn", "revision", "status", "requiresAttributes",
+        "compatibilities", "registeredAt", "registeredBy", "deregisteredAt",
+    }
+    definition = {key: value for key, value in task.items() if key not in metadata}
+    for container in definition["containerDefinitions"]:
+        if container["name"] == "app":
+            container["image"] = image
+            return definition
+    raise ValueError("The current Task Definition must contain the app container")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -93,12 +110,15 @@ def main():
     t.add_argument("launch", choices=["ec2", "fargate"])
     t.add_argument("profile", choices=["stateless", "postgres", "rds"])
     sub.add_parser("db-user-data")
+    sub.add_parser("replace-image")
     args = parser.parse_args()
     try:
         if args.cmd == "task":
             print(json.dumps(task_definition(args.launch, args.profile, os.environ), indent=2))
-        else:
+        elif args.cmd == "db-user-data":
             print(db_user_data(os.environ), end="")
+        else:
+            print(json.dumps(replace_image(json.load(sys.stdin), os.environ.get("IMAGE_URI", "")), indent=2))
     except ValueError as exc:
         parser.error(str(exc))
 

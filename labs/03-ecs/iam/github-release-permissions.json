@@ -11,7 +11,7 @@
       ],
       "Resource": "arn:aws:ecr:<REGION>:<ACCOUNT_ID>:repository/<REPOSITORY>"
     },
-    {"Effect": "Allow", "Action": "ecs:RegisterTaskDefinition", "Resource": "*"},
+    {"Effect": "Allow", "Action": ["ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"], "Resource": "*"},
     {
       "Effect": "Allow",
       "Action": ["ecs:DescribeServices", "ecs:UpdateService"],

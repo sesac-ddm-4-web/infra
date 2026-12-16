@@ -1,12 +1,18 @@
+import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
+from render import task_definition
 from test_render import ENV
 
 SCRIPT = Path(__file__).resolve().with_name("deploy-service.sh")
+PREVIOUS = "arn:aws:ecs:ap-northeast-2:123456789012:task-definition/sesac-test:1"
+REVISION = PREVIOUS.replace(":1", ":2")
+OLD_IMAGE = ENV["IMAGE_URI"].replace("a" * 64, "b" * 64)
+OLD_TASK = task_definition("ec2", "rds", ENV | {"IMAGE_URI": OLD_IMAGE})
 FAKE_AWS = '''#!/usr/bin/env python3
 import os, sys
 from pathlib import Path
@@ -15,13 +21,17 @@ command = args[1]
 with Path(os.environ["AWS_STUB_CALLS"]).open("a") as trace:
     trace.write(" ".join(args) + "\\n")
 if command == "describe-services":
-    if args[args.index("--query")+1] == "services[0].status":
-        print(os.environ["AWS_STUB_STATUS"])
+    if "ACTIVE" in args[args.index("--query")+1]:
+        print(os.environ["AWS_STUB_PREVIOUS"])
     else:
         print(os.environ["AWS_STUB_CURRENT"])
+elif command == "describe-task-definition":
+    print(os.environ["AWS_STUB_TASK"])
 elif command == "register-task-definition":
-    print("new-revision")
-elif command in ("create-service", "update-service", "wait"):
+    request = Path(args[args.index("--cli-input-json") + 1].removeprefix("file://"))
+    Path(os.environ["AWS_STUB_REGISTERED"]).write_bytes(request.read_bytes())
+    print(os.environ["AWS_STUB_REVISION"])
+elif command in ("update-service", "wait"):
     pass
 else:
     sys.exit(9)
@@ -29,42 +39,47 @@ else:
 
 
 class DeployTest(unittest.TestCase):
-    def run_deploy(self, status, current, update_only="0"):
+    def run_deploy(self, previous, current):
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder)
             aws = p / "aws"
             trace = p / "calls"
+            registered = p / "registered"
             aws.write_text(FAKE_AWS)
             aws.chmod(0o755)
             result = subprocess.run(
-                ["bash", str(SCRIPT), "fargate", "rds"], capture_output=True, text=True,
+                ["bash", str(SCRIPT), "ec2"], capture_output=True, text=True,
                 env={
-                    **os.environ, **ENV, "PATH": f"{p}:{os.environ['PATH']}",
-                    "AWS_STUB_CALLS": str(trace), "AWS_STUB_STATUS": status, "AWS_STUB_CURRENT": current,
-                    "ECS_UPDATE_ONLY": update_only, "ECS_CLUSTER": "lab",
-                    "APP_SUBNET_IDS": "subnet-123,subnet-456", "APP_TASK_SG": "sg-a123",
-                    "FARGATE_SERVICE": "app-fargate", "FARGATE_TARGET_GROUP_ARN": "target-group",
+                    **os.environ, "PATH": f"{p}:{os.environ['PATH']}",
+                    "IMAGE_URI": ENV["IMAGE_URI"], "ECS_CLUSTER": "lab", "EC2_SERVICE": "app-ec2",
+                    "AWS_STUB_CALLS": str(trace), "AWS_STUB_PREVIOUS": previous,
+                    "AWS_STUB_CURRENT": current, "AWS_STUB_REVISION": REVISION,
+                    "AWS_STUB_REGISTERED": str(registered),
+                    "AWS_STUB_TASK": json.dumps(OLD_TASK | {"revision": 1, "taskDefinitionArn": PREVIOUS}),
                 },
             )
-            return result, trace.read_text()
+            data = json.loads(registered.read_text()) if registered.exists() else None
+            return result, trace.read_text(), data
 
-    def test_creates_fargate_tasks_in_private_subnets(self):
-        result, trace = self.run_deploy("None", "new-revision")
+    def test_updates_existing_ec2_service_and_preserves_rds_settings(self):
+        result, trace, data = self.run_deploy(PREVIOUS, REVISION)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--launch-type FARGATE", trace)
-        self.assertIn("assignPublicIp=DISABLED", trace)
-        self.assertIn("containerPort=8080", trace)
+        self.assertIn("update-service --cluster lab --service app-ec2", trace)
+        self.assertNotIn("create-service", trace)
+        self.assertEqual(result.stdout.strip(), REVISION)
+        self.assertEqual(data, task_definition("ec2", "rds", ENV))
 
-    def test_ci_does_not_register_a_revision_for_a_missing_service(self):
-        result, trace = self.run_deploy("None", "new-revision", "1")
+    def test_does_not_register_revision_for_missing_service(self):
+        result, trace, data = self.run_deploy("None", REVISION)
         self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("register-task-definition", trace)
+        self.assertIsNone(data)
 
     def test_stable_after_rollback_is_not_a_successful_release(self):
-        result, trace = self.run_deploy("ACTIVE", "old-revision", "1")
+        result, trace, _ = self.run_deploy(PREVIOUS, PREVIOUS)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("wait services-stable", trace)
-        self.assertIn("running old-revision", result.stderr)
+        self.assertIn(f"running {PREVIOUS}", result.stderr)
 
 
 if __name__ == "__main__":
