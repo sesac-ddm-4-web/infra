@@ -86,12 +86,11 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 ### 1 · Actions에서 내 EC2에 빌드 지시하기
 
-**필수 설정** · [`automation.md`의 1단계](automation.md#1--github와-ec2-연결)에서 Actions가 EC2에 직접 SSH로 접속할 키, 공인 IPv4와 보안 그룹을 설정합니다. AWS 역할은 2B에서 S3를 쓸 때 설정합니다.
+**필수 설정** · [`automation.md`의 1단계](automation.md#1--github와-ec2-연결)에서 EC2의 SSH 준비 스크립트를 실행하고 GitHub에 키와 공인 IPv4를 등록합니다.
 
 #### 1 배포 실행
 
-1. **GitHub → Settings → Secrets and variables → Actions → Variables**에서 `EC2_DEPLOY_STAGE=1`을 설정합니다.
-2. **Actions → 1 · SSH + EC2 빌드 → Run workflow → main**을 실행합니다. **러너**는 워크플로를 실행하는 컴퓨터입니다. 러너가 EC2의 공인 IPv4에 SSH로 연결해 지시하면 EC2가 Gradle로 빌드하고 서비스를 재시작합니다. 로그의 `App is UP.`과 브라우저에 남아 있는 메시지를 확인합니다. [실행 설정 파일](../../.github/workflows/deploy-01-ssh-build.yml)
+**GitHub → Actions → 1 · SSH + EC2 빌드 → Run workflow → main**을 실행합니다. **러너**는 워크플로를 실행하는 컴퓨터입니다. 러너가 EC2에 SSH로 지시하면 EC2가 Gradle로 빌드하고 서비스를 재시작합니다. 로그의 `App is UP.`과 브라우저에 남아 있는 메시지를 확인합니다. [실행 설정 파일](../../.github/workflows/deploy-01-ssh-build.yml)
 
 ### 2A · Actions에서 빌드하고 SCP로 전달하기
 
@@ -99,7 +98,7 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 ### 2B · S3로 JAR 전달하기
 
-**필수 설정** · [`automation.md`의 2B](automation.md#2b--비공개-s3-버킷과-권한-설정)에서 비공개 버킷을 만들고, GitHub용 AWS 역할과 S3 읽기·쓰기 권한을 설정합니다. **S3**는 파일을 객체로 보관하는 AWS 서비스입니다.
+**필수 설정** · [`automation.md`의 2B](automation.md#2b--비공개-s3-버킷과-권한-설정)에서 비공개 버킷과 S3 읽기·쓰기 권한을 준비하고, 실습용 AWS 액세스 키를 GitHub에 등록합니다. **S3**는 파일을 객체로 보관하는 AWS 서비스입니다.
 
 #### 2B 배포 실행
 
@@ -108,7 +107,7 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 ### 3 · Run Command로 배포하고 롤백하기
 
-**필수 설정** · [2B에서 v1 JAR를 보관](#2b-배포-실행)한 뒤 [`automation.md`의 3단계](automation.md#3--run-command-연결)에서 Run Command 문서를 만들고 IAM 권한과 `SSM_DOC` 변수를 등록합니다. **Run Command**는 AWS Systems Manager가 EC2에 원격 명령을 실행하도록 지시하는 기능입니다.
+**필수 설정** · [2B에서 v1 JAR를 보관](#2b-배포-실행)한 뒤 [`automation.md`의 3단계](automation.md#3--run-command-연결)에서 Run Command 문서를 만들고 2B의 실습 사용자에 실행 권한을 추가합니다. **Run Command**는 AWS Systems Manager가 EC2에 원격 명령을 실행하도록 지시하는 기능입니다.
 
 #### 3 배포와 롤백 실행
 
@@ -141,4 +140,4 @@ done
 
 1. **GitHub**에서 실행 종료를 확인하고 `day1-ec2` 환경과 실습용 Actions 변수를 지웁니다. 계정의 **SSH and GPG keys**에서 0A 실습용으로 새로 등록한 `sesac-day1-ec2` 키도 삭제합니다.
 2. **AWS 콘솔**에서 내 인스턴스 ID를 대조한 뒤 종료합니다. 상태가 `Terminated`이고 불필요한 볼륨과 보안 그룹이 남지 않았는지 확인합니다.
-3. 2B에서 만든 **S3 버킷**을 비우고 삭제합니다. 직접 만든 **Run Command 문서와 IAM 역할**도 삭제합니다. 배정받은 공용 역할과 OIDC 공급자는 유지합니다.
+3. **IAM → Users → 실습 사용자 → Security credentials**에서 실습용 **액세스 키를 삭제**합니다. 직접 만든 실습 사용자와 Run Command 문서를 삭제하고, 2B에서 만든 S3 버킷을 비운 뒤 삭제합니다. 직접 만든 EC2 역할도 정리합니다. 배정 자원의 회수는 강사 안내를 따릅니다.

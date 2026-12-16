@@ -49,7 +49,6 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -71,11 +70,12 @@ jobs:
           scp "${ssh_flags[@]}" artifact/app.jar "$target:$jar"
           ssh -n "${ssh_flags[@]}" "$target" \
             "trap 'rm -f -- $jar' EXIT; sudo -n /usr/local/sbin/sesac-api-deploy < $jar"
-      - name: "2B · Authenticate to AWS with OIDC for S3"
+      - name: "2B · Authenticate to AWS for S3"
         if: ${{ inputs.transfer == 's3' }}
         uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: "2B · Save the v1 rollback JAR in S3"
         if: ${{ inputs.transfer == 's3' }}
