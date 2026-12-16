@@ -69,6 +69,8 @@ docker exec sesac-db sh -c \
 
 [Dockerfile](Dockerfile)은 테스트와 JAR 빌드를 실행하고, 최종 이미지에 Java 런타임과 JAR를 넣습니다. [게시 워크플로](../../.github/workflows/publish-docker-lab.yml)는 내 `main`에 앱 변경이 들어오면 이미지를 만들어 **GHCR**(GitHub의 컨테이너 이미지 저장소)에 올립니다.
 
+Actions는 GitHub가 실행마다 발급하는 `GITHUB_TOKEN`으로 이미지를 게시합니다. 학생은 아래의 배포 변수만 등록하고, PC에서는 공개 이미지를 로그인 없이 받습니다.
+
 1. 내 실습 저장소의 **Settings → Secrets and variables → Actions → Variables**에 `DAY2_DEPLOY_ENABLED=true`를 추가합니다. **Actions → 02 · Publish Docker lab image → Run workflow → main**으로 첫 이미지를 올립니다.
 2. GitHub 프로필의 **Packages → 내 이미지 → Package settings → Change visibility**에서 공개 수업용 패키지를 **Public**으로 설정합니다. 비밀번호는 로컬 `.env`에만 저장됩니다. 이 실습은 공개해도 되는 코드로 진행합니다.
 3. **로컬 PC · 저장소 루트**의 별도 터미널에서 `owner/repo`를 내 저장소 소문자 주소로 바꾸고 실행합니다. Docker Desktop을 쓰는 Apple Silicon에서는 Linux x86_64 이미지 실행이 가능해야 합니다.
@@ -128,7 +130,7 @@ bash labs/02-docker/watch-release.sh "$APP_IMAGE" compose
 
 ### 종료 · 컨테이너와 네트워크 정리
 
-**GitHub**에서 `DAY2_DEPLOY_ENABLED`를 삭제하고 실행 중인 게시 작업이 끝났는지 확인합니다. **갱신 터미널**에서 **Ctrl+C**를 누르고 아래에서 단계에 맞는 설정을 사용합니다.
+**GitHub**의 Actions Variables에서 `DAY2_DEPLOY_ENABLED`와 등록했다면 `DAY2_BUILDER`를 삭제하고, 실행 중인 게시 작업이 끝났는지 확인합니다. **갱신 터미널**에서 **Ctrl+C**를 누르고 아래에서 단계에 맞는 설정을 사용합니다.
 
 ~~~bash
 export APP_IMAGE
