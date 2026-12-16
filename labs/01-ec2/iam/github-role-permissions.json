@@ -3,11 +3,6 @@
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": "s3:PutObject",
-      "Resource": "arn:aws:s3:::<BUCKET>/releases/*/app.jar"
-    },
-    {
-      "Effect": "Allow",
       "Action": "ssm:SendCommand",
       "Resource": [
         "arn:aws:ssm:<REGION>:<ACCOUNT_ID>:document/<SSM_DOC>",

@@ -1,59 +1,37 @@
-# 0B · EC2에 PostgreSQL 준비
+# 0B · 같은 EC2에 PostgreSQL 연결
 
-Amazon Linux 2023 실습 인스턴스의 Session Manager 셸에서 실행합니다. 현재 디렉터리에 `schema.sql`과 `api.env.example`이 있어야 합니다. 새 DB에서 한 번만 진행하고, 이미 초기화된 서버를 재사용한다면 DB를 지우거나 다시 초기화하지 않습니다.
+0A에서 띄운 Java 앱을 **Ctrl+C**로 멈춥니다. 아래 세 단계는 모두 **Amazon Linux 2023의 EC2 Session Manager 셸**에서 진행합니다.
 
-## 1. 설치하고 앱 계정 만들기
+## 1. PostgreSQL 설치와 시작
 
 ```bash
-sudo dnf install -y postgresql16-server postgresql16
-sudo postgresql-setup --initdb --unit postgresql
+sudo dnf install -y postgresql16-server postgresql16 openssl
+sudo test -s /var/lib/pgsql/data/PG_VERSION || sudo postgresql-setup --initdb --unit postgresql
 sudo systemctl enable --now postgresql
 sudo systemctl is-active postgresql
-sudo -u postgres psql
 ```
 
-`is-active`는 `active`여야 합니다. 아래는 **`psql` 안에서** 실행합니다. `\password`가 묻는 실습 비밀번호는 Git·채팅·화면 공유에 남기지 않습니다.
+`active`가 나오면 DB가 실행 중입니다. 처음에는 데이터 디렉터리를 초기화하고, 다음 실행부터는 저장된 데이터를 사용합니다. `openssl`은 다음 단계의 앱 비밀번호 생성에 씁니다.
 
-```sql
-SHOW listen_addresses;
-SET password_encryption = 'scram-sha-256';
-CREATE ROLE sesac_app LOGIN;
-\password sesac_app
-CREATE DATABASE sesac_lab;
-\q
-```
+## 2. 앱 계정과 메시지 테이블 준비
 
-`listen_addresses`가 `localhost`인지 확인합니다. 모든 인터페이스를 뜻하는 `*`로 바꾸지 않고 보안 그룹의 `5432` 포트도 열지 않습니다.
-
-## 2. 같은 서버에서만 연결할 수 있게 설정
-
-**EC2 셸**에서 `hba_file`의 경로를 출력한 뒤 `sudoedit`로 열어, 일반 `127.0.0.1/32` 규칙보다 위에 실습 앱 전용 규칙을 넣습니다. PostgreSQL은 먼저 일치한 규칙을 사용합니다.
+EC2 셸에서 [DB 준비 스크립트](setup.sh)를 실행합니다.
 
 ```bash
-sudo -u postgres psql -Atqc 'show hba_file'
+cd "$HOME/sesac-day1"
+sudo bash labs/01-ec2/postgres/setup.sh
 ```
 
-```text
-host  sesac_lab  sesac_app  127.0.0.1/32  scram-sha-256
-```
+`PostgreSQL setup complete.`가 나오면 준비가 끝난 것입니다. 앱 계정은 [메시지 테이블](schema.sql)을 조회하고 메시지를 추가할 수 있습니다. 스크립트는 같은 EC2의 `127.0.0.1:5432`에서 비밀번호 인증을 설정하고, 첫 실행에서 생성한 접속 정보를 루트만 읽을 수 있는 `/etc/sesac-api/api.env`에 저장합니다.
 
-## 3. 테이블과 Spring 연결 설정 만들기
+## 3. Spring 앱 서비스 시작
 
-**EC2 셸 · 두 실습 파일이 있는 경로**에서 실행합니다.
+같은 저장소 루트에서 [서비스 설치 스크립트](../setup-service.sh)를 실행합니다.
 
 ```bash
-sudo systemctl reload postgresql
-sudo -u postgres psql -d sesac_lab -v ON_ERROR_STOP=1 -f - < schema.sql
-sudo install -d -m 0700 /etc/sesac-api
-sudo install -o root -g root -m 0600 api.env.example /etc/sesac-api/api.env
-sudoedit /etc/sesac-api/api.env
+sudo bash labs/01-ec2/setup-service.sh
 ```
 
-`DB_PASSWORD`를 `\password`에서 정한 값으로 바꿉니다. 이 환경 파일은 systemd가 읽고, 브라우저와 GitHub에는 전달하지 않습니다. 잘 설정됐는지 `psql`에서 비밀번호를 직접 입력해 확인합니다. 행이 아직 없어서 조회 결과가 비어 있어도 명령 자체가 성공하면 됩니다.
+이 스크립트는 0A에서 빌드한 JAR를 적용하고, 1~3단계에서도 사용할 [배포 스크립트](../ssm/deploy.sh)와 [systemd 서비스 설정](../ssm/sesac-api.service)을 설치합니다. 실패하면 EC2 셸에서 `sudo journalctl -u sesac-api -n 30 --no-pager`로 앱 로그를 확인합니다.
 
-```bash
-psql -h 127.0.0.1 -U sesac_app -d sesac_lab -W \
-  -c 'SELECT id, body FROM public.infra_messages LIMIT 1;'
-```
-
-[학생 실습 0B](../README.md#0b--같은-ec2의-postgresql-연결하기)로 돌아가 같은 EC2에서 Spring 서비스를 시작합니다.
+`App is UP.`이 나오면 학생 README로 돌아가 메시지 저장과 재시작을 확인합니다. **이어서 진행** · [README에서 0B 결과 확인](../README.md#0b-결과-확인)

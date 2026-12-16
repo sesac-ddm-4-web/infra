@@ -2,10 +2,16 @@
   "schemaVersion": "2.2",
   "description": "Deploy one prebuilt SESAC API release to this managed EC2 instance",
   "parameters": {
-    "ReleaseSha": {
+    "Bucket": {
       "type": "String",
-      "description": "Full lowercase Git commit SHA",
-      "allowedPattern": "^[0-9a-f]{40}$",
+      "description": "Private S3 bucket for this lab",
+      "allowedPattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+      "interpolationType": "ENV_VAR"
+    },
+    "Release": {
+      "type": "String",
+      "description": "Stored v1 or the build identifier sent by Actions",
+      "allowedPattern": "^(v1|[0-9a-f]{40})$",
       "interpolationType": "ENV_VAR"
     }
   },
@@ -16,8 +22,8 @@
       "inputs": {
         "timeoutSeconds": "80",
         "runCommand": [
-          "test -n \"${SSM_ReleaseSha:-}\" || { echo 'ReleaseSha missing; check SSM Agent version.' >&2; exit 2; }",
-          "exec /usr/local/sbin/sesac-api-deploy \"$SSM_ReleaseSha\""
+          "test -n \"${SSM_Bucket:-}\" && test -n \"${SSM_Release:-}\" || { echo 'Deployment parameters missing; check SSM Agent version.' >&2; exit 2; }",
+          "exec /usr/local/sbin/sesac-api-deploy \"$SSM_Bucket\" \"$SSM_Release\""
         ]
       }
     }

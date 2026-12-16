@@ -1,13 +1,57 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-sha=${1:-}
-[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full commit SHA" >&2; exit 2; }
-source /etc/sesac-api/deploy.conf # Created and owned by root on the instance.
-: "${S3_BUCKET:?Set S3_BUCKET in deploy.conf}"
+if (( $# != 0 )); then
+  [[ $# == 2 && $1 =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ && $2 =~ ^(v1|[0-9a-f]{40})$ ]] \
+    || { echo 'Usage: sesac-api-deploy < app.jar OR sesac-api-deploy BUCKET RELEASE' >&2; exit 2; }
+fi
 
-jar=$(mktemp)
-trap 'rm -f -- "$jar"' EXIT
-AWS_MAX_ATTEMPTS=1 aws s3 cp "s3://$S3_BUCKET/releases/$sha/app.jar" "$jar" \
-  --only-show-errors --cli-connect-timeout 5 --cli-read-timeout 12
-/usr/local/sbin/sesac-api-activate "$sha" < "$jar"
+root=/opt/sesac-api
+service=sesac-api.service
+current="$root/current.jar"
+
+exec 9>"$root/deploy.lock"
+flock -n 9 || { echo 'A deployment is already in progress.' >&2; exit 1; }
+
+staging=$(mktemp -d "$root/.deploy.XXXXXXXX")
+trap 'rm -rf -- "$staging"' EXIT
+if (( $# == 0 )); then
+  cat > "$staging/app.jar"
+else
+  echo "Downloading releases/$2/app.jar from S3"
+  AWS_MAX_ATTEMPTS=1 aws s3 cp "s3://$1/releases/$2/app.jar" "$staging/app.jar" \
+    --only-show-errors --cli-connect-timeout 5 --cli-read-timeout 12
+fi
+[[ -s "$staging/app.jar" ]] || { echo 'JAR content missing.' >&2; exit 2; }
+chmod 0644 "$staging/app.jar"
+
+if [[ -f "$current" ]]; then
+  cp -p -- "$current" "$staging/previous.jar"
+fi
+mv -Tf -- "$staging/app.jar" "$current"
+
+healthy() {
+  local deadline=$(( SECONDS + 30 ))
+  while (( SECONDS < deadline )); do
+    if systemctl is-active --quiet "$service" && curl -fsS --max-time 2 http://127.0.0.1:8080/health >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+if systemctl restart "$service" && healthy; then
+  echo 'App is UP.'
+  exit 0
+fi
+
+echo 'The app failed to start. Restoring the previous JAR if available.' >&2
+if [[ -f "$staging/previous.jar" ]]; then
+  mv -Tf -- "$staging/previous.jar" "$current"
+  systemctl restart "$service"
+else
+  systemctl stop "$service"
+  rm -f -- "$current"
+fi
+exit 1

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       transfer:
-        description: "JAR 전달 방식 (both면 한 JAR로 두 방식 실습)"
+        description: "2A는 scp, 2B는 s3"
         type: choice
-        options: [scp, both, s3]
+        options: [scp, s3]
         default: scp
         required: true
 
@@ -43,7 +43,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: day1-ec2-ssh
+    environment: day1-ec2
     concurrency:
       group: day1-ec2
       cancel-in-progress: false
@@ -61,7 +61,7 @@ jobs:
       - name: Authenticate to AWS with OIDC
         uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
-          role-to-assume: ${{ vars.AWS_SSH_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Install the Session Manager plugin
         run: |
@@ -69,27 +69,41 @@ jobs:
             -o "$RUNNER_TEMP/session-manager-plugin.deb"
           sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
       - name: "2A · Copy the JAR directly with SCP"
-        if: ${{ inputs.transfer != 's3' }}
+        if: ${{ inputs.transfer == 'scp' }}
         env:
           INSTANCE_ID: ${{ vars.INSTANCE_ID }}
           SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
         run: |
           source labs/01-ec2/ssh/runner-ssh.sh
-          jar="app-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.jar"
+          ssh "${ssh_flags[@]}" "$target" 'set -e; umask 077; mkdir -p "$HOME/deploy"'
+          jar="deploy/app-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.jar"
           scp "${ssh_flags[@]}" artifact/app.jar "$target:$jar"
-          ssh -n "${ssh_flags[@]}" "$target" "sudo -n /usr/local/sbin/sesac-api-activate '$GITHUB_SHA' < '$jar'; result=\$?; rm -f -- '$jar'; exit \$result"
-      - name: "2B · Store the same JAR in S3"
-        if: ${{ inputs.transfer != 'scp' }}
+          ssh -n "${ssh_flags[@]}" "$target" \
+            "trap 'rm -f -- $jar' EXIT; sudo -n /usr/local/sbin/sesac-api-deploy < $jar"
+      - name: "2B · Save the v1 rollback JAR in S3"
+        if: ${{ inputs.transfer == 's3' }}
         env:
           S3_BUCKET: ${{ vars.S3_BUCKET }}
-        run: bash labs/01-ec2/ssm/upload-release.sh "$GITHUB_SHA" artifact/app.jar
+        run: |
+          : "${S3_BUCKET:?Set S3_BUCKET}"
+          if output=$(aws s3api put-object --bucket "$S3_BUCKET" --key releases/v1/app.jar \
+              --body artifact/app.jar --if-none-match '*' 2>&1); then
+            echo 'Saved releases/v1/app.jar as the rollback target.'
+          elif [[ "$output" == *'(PreconditionFailed)'* ]]; then
+            echo 'Reusing the original releases/v1/app.jar.'
+          else
+            printf '%s\n' "$output" >&2
+            exit 1
+          fi
       - name: "2B · Ask EC2 over SSH to fetch the JAR"
-        if: ${{ inputs.transfer != 'scp' }}
+        if: ${{ inputs.transfer == 's3' }}
         env:
           INSTANCE_ID: ${{ vars.INSTANCE_ID }}
           SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
         run: |
           source labs/01-ec2/ssh/runner-ssh.sh
-          ssh -n "${ssh_flags[@]}" "$target" sudo -n /usr/local/sbin/sesac-api-deploy "$GITHUB_SHA"
+          [[ "$S3_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
+          ssh -n "${ssh_flags[@]}" "$target" sudo -n /usr/local/sbin/sesac-api-deploy "$S3_BUCKET" v1
