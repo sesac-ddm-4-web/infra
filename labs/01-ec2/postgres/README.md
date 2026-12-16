@@ -32,6 +32,12 @@ sudo bash labs/01-ec2/postgres/setup.sh
 sudo bash labs/01-ec2/setup-service.sh
 ```
 
-이 스크립트는 0A에서 빌드한 JAR를 적용하고, 1~3단계에서도 사용할 [배포 스크립트](../ssm/deploy.sh)와 [systemd 서비스 설정](../ssm/sesac-api.service)을 설치합니다. 실패하면 EC2 셸에서 `sudo journalctl -u sesac-api -n 30 --no-pager`로 앱 로그를 확인합니다.
+이 스크립트는 0A에서 빌드한 JAR를 적용하고, 1~3단계에서도 사용할 [배포 스크립트](../ssm/deploy.sh)와 [systemd 서비스 설정](../ssm/sesac-api.service)을 설치합니다. 앱을 시작한 뒤 최대 30초 동안 `/health` 응답을 확인합니다. 이전 버전에서 대기 중 `Failed to connect to 127.0.0.1:8080`이 보여도 마지막에 `App is UP.`이 나오면 성공입니다.
 
-`App is UP.`이 나오면 학생 README로 돌아가 메시지 저장과 재시작을 확인합니다. **이어서 진행** · [README에서 0B 결과 확인](../README.md#0b-결과-확인)
+명령이 실패로 끝나면 **같은 EC2 셸**에서 앱 로그를 확인합니다.
+
+```bash
+sudo journalctl -u sesac-api.service -b -n 60 --no-pager
+```
+
+`App is UP.`이 나오면 [README에서 0B 결과 확인](../README.md#0b-결과-확인)으로 돌아가 메시지 저장과 재시작을 확인합니다.

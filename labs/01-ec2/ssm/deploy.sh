@@ -32,8 +32,9 @@ mv -Tf -- "$staging/app.jar" "$current"
 
 healthy() {
   local deadline=$(( SECONDS + 30 ))
+  echo 'Waiting up to 30 seconds for /health.'
   while (( SECONDS < deadline )); do
-    if systemctl is-active --quiet "$service" && curl -fsS --max-time 2 http://127.0.0.1:8080/health >/dev/null; then
+    if systemctl is-active --quiet "$service" && curl -fs --max-time 2 http://127.0.0.1:8080/health >/dev/null; then
       return 0
     fi
     sleep 1
@@ -46,7 +47,8 @@ if systemctl restart "$service" && healthy; then
   exit 0
 fi
 
-echo 'The app failed to start. Restoring the previous JAR if available.' >&2
+echo 'The app did not become healthy. Restoring the previous JAR if available.' >&2
+echo "On the EC2 instance, check: sudo journalctl -u $service -b -n 60 --no-pager" >&2
 if [[ -f "$staging/previous.jar" ]]; then
   mv -Tf -- "$staging/previous.jar" "$current"
   systemctl restart "$service"
