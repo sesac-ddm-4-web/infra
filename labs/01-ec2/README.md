@@ -4,7 +4,7 @@ AWS 콘솔과 GitHub 웹에서 실습합니다. [도입](#도입--브라우저�
 
 | 단계 | 하는 일 | 확인할 결과 |
 |---|---|---|
-| [0A](#0a--ec2에서-직접-빌드하고-실행하기) | EC2에 접속해 Git 소스를 받고 빌드·실행 | 브라우저에 화면이 열림 |
+| [0A](#0a--ec2에서-직접-빌드하고-실행하기) | EC2에 접속해 GitHub에서 SSH로 소스를 받고 빌드·실행 | 브라우저에 화면이 열림 |
 | [0B](#0b--같은-ec2에-postgresql-연결하기) | [PostgreSQL과 앱 서비스 준비](postgres/README.md) | 앱을 재시작해도 메시지가 남음 |
 | [1](#1--actions에서-내-ec2에-빌드-지시하기) | [GitHub와 EC2 연결](automation.md#1--github와-ec2-연결) 후 SSH로 빌드 지시 | 빌드 로그에 EC2의 Gradle 실행이 보임 |
 | [2A](#2a--actions에서-빌드하고-scp로-전달하기) | 1의 연결로 Actions에서 빌드·SCP 전송 | 전송 뒤 앱이 응답함 |
@@ -45,32 +45,36 @@ AWS 콘솔과 GitHub 웹에서 실습합니다. [도입](#도입--브라우저�
    | Advanced details → IAM instance profile | Session Manager용으로 안내받은 EC2 역할. 직접 구성할 경우 IAM에서 AWS service → EC2를 선택하고 `AmazonSSMManagedInstanceCore`를 붙입니다. |
 
 2. 상태 검사 통과 후 **Connect → Session Manager → Connect**로 접속합니다. **Session Manager**는 AWS 콘솔에서 EC2 터미널을 여는 기능입니다. 인스턴스 ID와 공인 IPv4를 기록합니다.
-3. **EC2의 Session Manager 셸**에서 Git과 JDK 21(Java 개발 도구)을 설치합니다. `javac 21…`이 출력되면 설치가 끝난 것입니다.
+3. **EC2의 Session Manager 셸**에서 Git, JDK 21(Java 개발 도구), SSH 클라이언트를 설치합니다. `javac 21…`이 출력되면 설치가 끝난 것입니다. **SSH**는 암호화된 연결로 원격 시스템에 접속하는 방법입니다. 여기서는 EC2가 GitHub에서 소스를 받을 때 사용합니다.
 
    ```bash
-   sudo dnf install -y git java-21-amazon-corretto-devel
+   sudo dnf install -y git java-21-amazon-corretto-devel openssh-clients
    git --version
    javac -version
    ```
 
-   설치를 재사용할 때는 [setup-ec2.sh](setup-ec2.sh)로 같은 명령을 실행할 수 있습니다. Git 설치 전이라면 EC2 셸에서 아래 URL의 `OWNER/REPO`를 내 공개 실습 저장소로 바꿔 실행합니다.
+4. **같은 EC2 셸**에서 GitHub에 접속할 키를 만듭니다. 저장 경로는 **Enter**를 눌러 기본값을 사용합니다. 암호를 설정하면 나중에 GitHub에 연결할 때 입력합니다. 같은 경로에 키가 이미 있다면 덮어쓰기 질문에 `n`을 입력하고 기존 공개 키를 확인합니다.
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/main/labs/01-ec2/setup-ec2.sh \
-     -o "$HOME/setup-ec2.sh" && bash "$HOME/setup-ec2.sh"
+   ssh-keygen -t ed25519 -C "sesac-day1-ec2"
+   cat ~/.ssh/id_ed25519.pub
    ```
 
-4. 같은 EC2 셸에서 `OWNER/REPO`를 내 저장소로 바꾸고 실행합니다. Gradle은 Java 소스를 빌드해 **JAR**라는 실행용 파일을 만듭니다.
+   **GitHub 웹 → 내 계정 Settings → SSH and GPG keys → New SSH key**에서 **Title**에 `sesac-day1-ec2`를 입력하고, **Key type**은 **Authentication Key**로 둡니다. **Key**에 `ssh-ed25519`로 시작하는 공개 키 한 줄을 붙여넣고 **Add SSH key**를 누릅니다. 개인 키 `~/.ssh/id_ed25519`는 EC2에 보관합니다.
+
+5. **같은 EC2 셸**에서 `ssh -T git@github.com`으로 인증을 확인합니다. 첫 연결에 표시되는 지문(서버 키의 식별값)을 [GitHub 공식 SSH 키 지문](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)과 대조한 뒤 `yes`를 입력합니다. `Hi <내 GitHub 사용자명>! You've successfully authenticated`가 보이면 성공입니다.
+
+6. **같은 EC2 셸**에서 `OWNER/REPO`를 내 저장소로 바꾸고 실행합니다. Gradle은 Java 소스를 빌드해 **JAR**라는 실행용 파일을 만듭니다.
 
    ```bash
-   git clone -b main https://github.com/OWNER/REPO.git "$HOME/sesac-day1"
+   git clone -b main git@github.com:OWNER/REPO.git "$HOME/sesac-day1"
    cd "$HOME/sesac-day1/backend"
    ./gradlew --no-daemon --max-workers=2 bootJar && java -jar build/libs/app.jar
    ```
 
-   이미 복제한 저장소를 갱신할 때는 `git -C "$HOME/sesac-day1" pull --ff-only`를 먼저 실행합니다. 세션을 열어 둔 채 **브라우저**에서 `http://<공인-IPv4>:8080`을 엽니다. 화면이 열리고 `/health`에 `{"status":"UP"}`이 나오면 성공입니다. 메시지 버튼의 DB 연결 안내는 0B에서 해결합니다.
+   이미 복제했다면 `git clone` 대신 `git -C "$HOME/sesac-day1" pull --ff-only`를 실행합니다. 이전에 HTTPS로 복제했다면 먼저 `git -C "$HOME/sesac-day1" remote set-url origin git@github.com:OWNER/REPO.git`으로 주소를 바꿉니다. 세션을 열어 둔 채 **브라우저**에서 `http://<공인-IPv4>:8080`을 엽니다. 화면이 열리고 `/health`에 `{"status":"UP"}`이 나오면 성공입니다. 메시지 버튼의 DB 연결 안내는 0B에서 해결합니다.
 
-Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS 송신을 확인합니다. 앱 주소가 열리지 않으면 두 번째 **EC2 셸**에서 `curl -fsS http://127.0.0.1:8080/health`를 실행합니다. 내부 응답이 정상이라면 공인 IPv4와 보안 그룹의 8080 **My IP**를 확인합니다.
+Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS 송신을 확인합니다. GitHub SSH 연결이 시간 초과되면 EC2의 TCP 22 **송신**을 확인하고, `Permission denied (publickey)`이면 내 GitHub 계정에 등록한 공개 키를 확인합니다. 앱 주소가 열리지 않으면 두 번째 **EC2 셸**에서 `curl -fsS http://127.0.0.1:8080/health`를 실행합니다. 내부 응답이 정상이라면 공인 IPv4와 보안 그룹의 8080 **My IP**를 확인합니다.
 
 ### 0B · 같은 EC2에 PostgreSQL 연결하기
 
@@ -82,7 +86,7 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 ### 1 · Actions에서 내 EC2에 빌드 지시하기
 
-**필수 설정** · [`automation.md`의 1단계](automation.md#1--github와-ec2-연결)에서 SSH 키, GitHub 환경, AWS 역할과 변수를 등록합니다. **SSH**는 원격 서버에 접속하는 방법입니다.
+**필수 설정** · [`automation.md`의 1단계](automation.md#1--github와-ec2-연결)에서 Actions가 EC2에 접속할 SSH 키와 GitHub 환경, AWS 역할과 변수를 등록합니다.
 
 #### 1 배포 실행
 
@@ -135,6 +139,6 @@ done
 
 ### 실습 종료 · 내가 만든 리소스 정리하기
 
-1. **GitHub**에서 실행 종료를 확인하고 `day1-ec2` 환경과 실습용 Actions 변수를 지웁니다.
+1. **GitHub**에서 실행 종료를 확인하고 `day1-ec2` 환경과 실습용 Actions 변수를 지웁니다. 계정의 **SSH and GPG keys**에서 0A 실습용으로 새로 등록한 `sesac-day1-ec2` 키도 삭제합니다.
 2. **AWS 콘솔**에서 내 인스턴스 ID를 대조한 뒤 종료합니다. 상태가 `Terminated`이고 불필요한 볼륨과 보안 그룹이 남지 않았는지 확인합니다.
 3. 2B에서 만든 **S3 버킷**을 비우고 삭제합니다. 직접 만든 **Run Command 문서와 IAM 역할**도 삭제합니다. 배정받은 공용 역할과 OIDC 공급자는 유지합니다.

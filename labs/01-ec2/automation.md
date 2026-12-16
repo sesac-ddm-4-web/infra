@@ -8,7 +8,7 @@
 
 ### SSH 키 등록
 
-**AWS 콘솔의 CloudShell**은 브라우저 터미널입니다. 아래 명령으로 실습 키를 만들고 공개 키 한 줄을 복사합니다.
+**AWS 콘솔의 CloudShell**은 브라우저 터미널입니다. 아래 명령으로 Actions가 EC2에 접속할 키를 만들고 공개 키 한 줄을 복사합니다.
 
 ```bash
 KEY_DIR=$(mktemp -d)
@@ -16,11 +16,11 @@ ssh-keygen -q -t ed25519 -N '' -f "$KEY_DIR/key"
 cat "$KEY_DIR/key.pub"
 ```
 
-**EC2의 Session Manager 셸**에서 `INSTANCE_ID`를 내 ID로 바꾸고 실행합니다. 프롬프트에 CloudShell에서 복사한 공개 키를 붙여넣습니다.
+**EC2의 Session Manager 셸**에서 `INSTANCE_ID`를 내 ID로 바꾸고 실행합니다. 배포 계정 `sesac-deploy`는 공개 저장소를 HTTPS로 복제합니다. 프롬프트에 CloudShell에서 복사한 공개 키를 붙여넣습니다.
 
 ```bash
 INSTANCE_ID='내-EC2-인스턴스-ID'
-REPO_URL=$(git -C "$HOME/sesac-day1" remote get-url origin)
+REPO_URL=$(git -C "$HOME/sesac-day1" remote get-url origin | sed 's|^git@github\.com:|https://github.com/|')
 id sesac-deploy >/dev/null 2>&1 || sudo useradd -m -s /bin/bash sesac-deploy
 sudo -u sesac-deploy -H git clone -b main "$REPO_URL" /home/sesac-deploy/infra
 sudo install -d -o sesac-deploy -g sesac-deploy -m 0700 /home/sesac-deploy/.ssh
