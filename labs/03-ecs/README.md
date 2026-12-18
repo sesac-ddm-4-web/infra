@@ -15,7 +15,7 @@
 
 3회차 실습 저장소의 **루트**에서 시작합니다. 수업용 코드와 워크플로를 가져온 내 GitHub 저장소의 기본 브랜치는 `main`으로 둡니다. 로컬 PC에 Git, Bash, Python 3가 필요합니다. 첫 이미지 게시와 배포에 사용할 AWS CLI는 GitHub Actions에서 실행됩니다. 2B의 RDS 초기화에는 로컬 AWS CLI, Session Manager 플러그인, `psql`이 필요합니다. Terraform은 4에서 사용합니다. 명령은 같은 **로컬 Bash 터미널**에서 실행합니다. AWS 작업은 내 계정과 실습에 사용할 리전에서 진행합니다.
 
-1. **AWS 콘솔**에서 내 계정 ID와 리전을 확인한 뒤 [실습 환경 만들기](instructor.md#1-vpc-alb-ecs-구성)를 따라 VPC, ECS 클러스터·호스트, ALB, IAM 역할과 앱 Secret을 만듭니다.
+1. **AWS 콘솔**에서 내 계정 ID와 리전을 확인한 뒤 [실습 환경 만들기](instructor.md#1-vpc-alb-ecs-구성)를 따라 VPC, ALB, IAM 역할과 앱 Secret을 만듭니다. [ECS 클러스터와 EC2 호스트](instructor.md#ecs-콘솔에서-클러스터와-ec2-호스트-함께-만들기)는 ECS 콘솔에서 함께 만듭니다.
 2. **로컬 PC**에서 아래 명령을 실행해 `labs/03-ecs/.env`를 준비합니다. 같은 파일이 있으면 그대로 사용합니다. [환경 변수 예제](lab.env.example)
 
    ~~~bash

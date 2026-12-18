@@ -113,7 +113,7 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
 
 1. **IAM → Roles → Create role**을 엽니다. **Trusted entity type → AWS service**, **Service or use case → EC2**, **Use case → EC2**를 선택하고 **Next**를 누릅니다.
 2. **Add permissions**에서 `AmazonEC2ContainerServiceforEC2Role`과 `AmazonSSMManagedInstanceCore`를 각각 검색해 선택합니다. **Next**에서 이름을 `sesac-d3-ecs-host`로 정하고 **Create role**을 누릅니다.
-3. 역할을 열어 **Permissions**에 두 정책이 보이면 완료입니다. EC2를 생성할 때 **IAM instance profile**에서 같은 이름을 선택합니다. 인스턴스 프로파일은 EC2에 IAM 역할을 연결하는 항목입니다. [AWS EC2 역할과 인스턴스 프로파일 안내](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-ec2_instance-profiles.html)
+3. 역할을 열어 **Permissions**에 두 정책이 보이면 완료입니다. ECS 클러스터 생성 화면의 **EC2 instance role**에서 이 역할을 선택합니다. [AWS ECS 호스트 역할 안내](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/instance_IAM_role.html)
 
 #### Task Execution Role 만들기
 
@@ -140,35 +140,22 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
 
 [AWS 공식 안내](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html#task-execution-role-creating)
 
-#### ECS 클러스터와 EC2 호스트 만들기
+#### ECS 콘솔에서 클러스터와 EC2 호스트 함께 만들기
 
-1. **ECS → Clusters → Create cluster**에서 이름을 `sesac-d3`처럼 정합니다. **Infrastructure**는 Fargate 기본 설정을 두고 클러스터를 생성합니다. EC2 호스트 한 대는 다음 단계에서 직접 만들고 이 클러스터에 등록합니다.
-2. **EC2 → Instances → Launch instances**를 열고 아래 값을 선택합니다.
+1. **ECS → Clusters → Create cluster**에서 이름을 `sesac-d3`처럼 정합니다. 생성 화면의 **Infrastructure(인프라)**를 펼치고 **Fargate and Self-managed instances(Fargate 및 자체 관리형 인스턴스)**를 선택합니다. 인프라 유형이 체크박스로 표시되는 화면에서는 **AWS Fargate**를 유지하고 **Amazon EC2 instances**를 선택합니다.
+2. **Auto Scaling group (ASG) → Create new group**을 선택하고 아래 값을 넣습니다. Auto Scaling 그룹은 여기서 지정한 EC2 호스트 수를 유지합니다.
 
    | 화면 항목 | 입력 |
    |---|---|
-   | Name | `sesac-d3-ecs-host` |
-   | Application and OS Images | **Browse more AMIs**에서 `al2023-ami-ecs-hvm`을 검색해 Amazon의 **ECS 최적화 Amazon Linux 2023 x86_64** AMI 선택 |
-   | Instance type | `t3.medium` |
-   | Key pair | **Proceed without a key pair** |
-   | Network settings → Edit | 내 실습 VPC, 사설 서브넷 하나, **Auto-assign public IP → Disable** |
-   | Firewall | **Select existing security group → `sesac-d3-ecs-host`** |
-   | Advanced details → IAM instance profile | 앞에서 만든 `sesac-d3-ecs-host` 역할 |
+   | Provisioning model | **On-demand** |
+   | Container instance AMI / Operating system and architecture | ECS 콘솔 목록에서 **Amazon Linux 2023, x86_64** 선택 |
+   | EC2 instance type | `t3.medium` |
+   | EC2 instance role | 앞에서 만든 `sesac-d3-ecs-host` |
+   | Capacity | **Minimum 1, Maximum 1**. **Desired**가 표시되면 **1** |
+   | SSH key pair | 키 페어 없이 진행 |
 
-   AMI 검색 결과에 해당 이미지가 없으면 **Systems Manager → Parameter Store → Public parameters**에서 서비스 `ecs`를 선택합니다. `/aws/service/ecs/optimized-ami/amazon-linux-2023/recommended/image_id`의 **Value**에 표시된 `ami-…`를 복사해 EC2 생성 화면에서 검색합니다. [공개 파라미터 찾기](https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-finding-public-parameters.html), [ECS AMI 파라미터](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/retrieve-ecs-optimized_AMI.html)
-
-3. **Advanced details → User data**에 아래를 붙여넣고, `REPLACE_WITH_YOUR_CLUSTER`를 1번에서 만든 클러스터 이름으로 바꿉니다. **Launch instance**를 누릅니다.
-
-   ~~~bash
-   #!/usr/bin/env bash
-   cat > /etc/ecs/ecs.config <<'ECS_CONFIG'
-   ECS_CLUSTER=REPLACE_WITH_YOUR_CLUSTER
-   ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE=true
-   ECS_AWSVPC_BLOCK_IMDS=true
-   ECS_CONFIG
-   ~~~
-
-4. EC2의 상태 검사가 통과하면 **ECS → Clusters → 내 클러스터 → Infrastructure → Container instances**를 엽니다. 방금 만든 EC2가 `ACTIVE`로 보이면 완료입니다. 보이지 않으면 EC2에 붙인 역할, 사설 서브넷의 NAT 경로, User data에 적은 클러스터 이름을 확인합니다. [ECS 최적화 AMI](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-optimized_AMI.html), [ECS 에이전트 설정](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-agent-config.html)
+3. **Networking for Amazon EC2 instances**에서 앞서 만든 실습 VPC와 **사설 서브넷 하나**를 선택합니다. **Security group → Use an existing security group**에서 `sesac-d3-ecs-host`를 고릅니다. **Auto-assign public IP**는 **Use subnet setting**을 선택합니다. 사설 서브넷에는 공인 IP 자동 할당이 꺼져 있어야 합니다.
+4. **Create**를 누릅니다. ECS가 선택한 목록의 ECS 최적화 이미지를 사용해 EC2를 띄우고 클러스터에 등록합니다. **ECS → Clusters → 내 클러스터 → Infrastructure → Container instances**에 EC2가 한 대 보이고, 상태가 `ACTIVE`이면 완료입니다. 생성 화면에 오류가 뜨면 **CloudFormation → Stacks → 해당 클러스터를 만든 스택 → Events**에서 실패한 리소스와 이유를 확인합니다. [AWS 콘솔에서 클러스터와 EC2 생성](https://docs.aws.amazon.com/ko_kr/AmazonECS/latest/developerguide/create-ec2-cluster-console-v2.html)
 
 이제 [README의 로컬 설정과 첫 배포](README.md#시작-전--개인-실습-계정과-도구-확인)로 돌아갑니다.
 
@@ -206,7 +193,7 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
 #### SSM 터널로 RDS 초기화하기
 
 1. **RDS → Databases → 내 DB → Connectivity & security**에서 **Endpoint**를 복사해 로컬 `labs/03-ecs/.env`의 `RDS_ENDPOINT=` 뒤에 붙여넣습니다. 포트는 별도 항목에 표시되며 이 파일에는 호스트 이름만 넣습니다.
-2. 같은 DB의 **Configuration → Master Credentials ARN**에서 RDS가 생성한 관리자 Secret ARN을 복사합니다. **EC2 → Instances**에서 앞서 만든 **ECS 호스트**의 인스턴스 ID(`i-…`)도 확인합니다.
+2. 같은 DB의 **Configuration → Master Credentials ARN**에서 RDS가 생성한 관리자 Secret ARN을 복사합니다. **ECS → 내 클러스터 → Infrastructure → Container instances**에서 `ACTIVE`인 호스트의 EC2 인스턴스 ID(`i-…`)도 확인합니다.
 3. **VPC → Security groups → `sesac-d3-rds` → Inbound rules → Edit inbound rules**를 엽니다. 기존 Task 규칙은 둔 채 **Add rule → PostgreSQL 5432**에 **Source → Custom → `sesac-d3-ecs-host` 보안 그룹**을 추가해 저장합니다. 초기화 동안 ECS 호스트가 RDS로 연결을 중계합니다.
 4. **로컬 PC**에서 AWS CLI, Session Manager 플러그인, `psql`이 있는지 확인합니다. 두 Bash 터미널을 모두 저장소 루트에서 열고, AWS CLI가 같은 실습 계정으로 로그인된 상태에서 아래를 실행합니다. 2A에서 입력한 앱 Secret ARN은 `.env`에서 읽습니다.
 
@@ -254,7 +241,7 @@ ALB 80에서 연속 응답을 관찰하면서 내 저장소 main에 인사말 �
 ### 정리
 
 1. [README의 실습 종료 1~4번](README.md#실습-종료--내-리소스-정리)을 먼저 완료합니다. 선택 Terraform 스택, GitHub 배포 설정, ECS Service, DB EC2와 실습용 ECR을 정리하는 순서입니다.
-2. **EC2 → Instances**에서 ECS 호스트를 골라 **Instance state → Terminate instance**를 누릅니다. 실습 호스트가 종료되면 **ECS → Clusters → 내 클러스터 → Delete cluster**로 클러스터를 삭제합니다.
+2. **ECS → Clusters → 내 클러스터 → Delete cluster**를 누릅니다. 삭제 확인 화면에서 함께 생성된 스택을 확인하고 진행합니다. **EC2 → Auto Scaling Groups**와 **Instances**에서 이 클러스터의 그룹과 호스트가 정리됐는지 확인합니다. 생성 스택이 남아 있으면 **CloudFormation → Stacks → 해당 클러스터 스택 → Delete**로 정리합니다. [AWS 클러스터 삭제 안내](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/delete_cluster-new-console.html)
 3. **EC2 → Load Balancers**에서 실습 ALB를 삭제하고, **Target Groups**에서 EC2용과 Fargate용 대상 그룹을 삭제합니다.
 4. **RDS → Databases**에서 실습 DB를 선택하고 **Actions → Delete**를 누릅니다. 삭제 보호가 켜져 있으면 먼저 **Modify**에서 끕니다. 보존할 데이터가 있는지 확인하고 최종 스냅샷과 백업 보존 여부를 선택합니다. DB가 삭제되면 **Subnet groups**에서 실습 서브넷 그룹을 삭제하고, **Snapshots**에서 보존할 필요가 없는 실습 스냅샷을 정리합니다. [RDS 삭제 안내](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DeleteInstance.html)
 5. **VPC → NAT gateways**에서 실습 NAT를 선택해 **Actions → Delete NAT gateway**를 누릅니다. 상태가 `Deleted`이면 **Elastic IP addresses**에서 NAT가 쓰던 주소를 선택하고 **Actions → Release Elastic IP addresses**를 누릅니다. 그 다음 **Your VPCs → 내 실습 VPC → Actions → Delete VPC**를 선택합니다. 화면에 표시된 서브넷, 라우팅 테이블, 보안 그룹이 모두 실습 리소스인지 확인하고 삭제합니다. [NAT 삭제 안내](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-working-with.html), [VPC 삭제 안내](https://docs.aws.amazon.com/vpc/latest/userguide/delete-vpc.html)
