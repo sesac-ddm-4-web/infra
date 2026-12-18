@@ -1,6 +1,6 @@
 # 2B · ECS on EC2에서 롤링 배포 관찰
 
-**무중단 배포**는 버전을 교체하는 동안에도 사용자 요청을 처리하는 배포입니다. [2B](README.md#2b-같은-ecs-service를-내-rds로-전환)에서 **ALB 80의 ECS on EC2 앱으로 RDS 메시지를 저장**하고 [GitHub Actions 연결](automation.md)을 끝낸 상태로 시작합니다.
+**무중단 배포**는 버전을 교체하는 동안에도 사용자 요청을 처리하는 배포입니다. [2B](README.md#2b-같은-ecs-service를-내-rds로-전환)에서 **ALB 80의 ECS on EC2 앱으로 RDS 메시지를 저장**하고 [GitHub Actions 자동배포](automation.md#2-2b-롤링에서-자동배포-켜기)를 켠 상태로 시작합니다.
 
 | 전략 | 새 버전으로 전환하는 방식 |
 |---|---|

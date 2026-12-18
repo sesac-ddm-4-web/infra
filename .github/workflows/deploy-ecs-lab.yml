@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       launch_type:
-        description: "Existing Service configured in the ECS console"
+        description: "Publish the first image, or deploy to an existing ECS Service"
         type: choice
-        options: [ec2, fargate]
+        options: [image-only, ec2, fargate]
         default: ec2
         required: true
 
@@ -21,7 +21,7 @@ permissions: {}
 
 jobs:
   release:
-    if: ${{ github.ref == 'refs/heads/main' && vars.ECS_LAB_DEPLOY_ENABLED == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && (inputs.launch_type == 'image-only' || vars.ECS_LAB_DEPLOY_ENABLED == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: day3-ecs
@@ -46,9 +46,16 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ vars.AWS_REGION }}
-      - name: Test, publish, and roll out the commit image
+      - name: Build and publish the commit image
+        id: image
         run: |
           IMAGE_URI=$(bash labs/03-ecs/scripts/publish-image.sh)
-          export IMAGE_URI
+          printf 'uri=%s\n' "$IMAGE_URI" >> "$GITHUB_OUTPUT"
+          printf 'Image: %s\n' "$IMAGE_URI" >> "$GITHUB_STEP_SUMMARY"
+      - name: Roll out to the existing ECS Service
+        if: ${{ inputs.launch_type != 'image-only' }}
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.uri }}
+        run: |
           revision=$(bash labs/03-ecs/scripts/deploy-service.sh "$LAUNCH_TYPE")
-          printf 'Image: %s\nTask Definition: %s\n' "$IMAGE_URI" "$revision" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Task Definition: %s\n' "$revision" >> "$GITHUB_STEP_SUMMARY"

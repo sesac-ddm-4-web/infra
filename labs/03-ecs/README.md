@@ -1,6 +1,6 @@
 # 3회차 · 내 AWS 환경에서 ECS on EC2, RDS, Fargate 실습
 
-배정받은 개인 실습 계정에서 2회차의 Spring 앱을 실행합니다. **AWS 콘솔**에서 ECS를 구성하고, **로컬 PC**에서 첫 이미지와 콘솔에 넣을 설정을 준비합니다. 2B의 롤링 배포부터 GitHub Actions가 새 버전을 올립니다. ECS의 **Task**는 실행 중인 컨테이너 작업이고, **Service**는 원하는 Task 수를 유지합니다.
+배정받은 개인 실습 계정에서 2회차의 Spring 앱을 실행합니다. **AWS 콘솔**에서 ECS를 구성하고, **GitHub Actions**로 첫 이미지를 게시하고, **로컬 PC**에서는 콘솔에 넣을 설정을 준비합니다. 2B부터는 Actions가 기존 Service의 버전도 갱신합니다. ECS의 **Task**는 실행 중인 컨테이너 작업이고, **Service**는 원하는 Task 수를 유지합니다.
 
 | 순서 | 실습 | 다음으로 넘어가는 기준 |
 |---|---|---|
@@ -13,38 +13,35 @@
 
 ### 시작 전 · 개인 실습 계정과 도구 확인
 
-강사가 안내한 3회차 저장소의 **루트**에서 시작합니다. 수업용 코드와 워크플로를 가져온 내 GitHub 저장소의 기본 브랜치는 `main`으로 둡니다. 로컬 PC에 Docker, Git, Bash, Python 3, AWS CLI v2가 필요합니다. Terraform은 4에서 사용합니다. 명령은 같은 **로컬 Bash 터미널**에서 실행합니다. 실제 AWS 작업은 배정받은 계정과 리전에서 진행합니다.
+강사가 안내한 3회차 저장소의 **루트**에서 시작합니다. 수업용 코드와 워크플로를 가져온 내 GitHub 저장소의 기본 브랜치는 `main`으로 둡니다. 로컬 PC에 Git, Bash, Python 3가 필요합니다. 필수 실습에서 AWS CLI를 설치하거나 AWS 자격 증명을 로컬에 설정할 필요는 없습니다. Terraform은 4에서 사용합니다. 명령은 같은 **로컬 Bash 터미널**에서 실행합니다. 실제 AWS 작업은 배정받은 계정과 리전에서 진행합니다.
 
-1. **AWS 콘솔**에서 계정 ID와 리전을 확인합니다. 배정표에서 ECS 클러스터·ALB·초기화된 RDS와 2A용 서브넷·보안 그룹·인스턴스 프로파일을 찾습니다. Actions용 IAM 액세스 키는 2B 롤링에서 등록합니다. [개인 배정표 항목](instructor.md#사전-점검과-개인-배정표)
+1. **AWS 콘솔**에서 계정 ID와 리전을 확인합니다. 배정표에서 ECS 클러스터·ALB·초기화된 RDS와 2A용 서브넷·보안 그룹·인스턴스 프로파일을 찾습니다. Actions용 IAM 액세스 키는 1단계에서 GitHub에 등록합니다. [개인 배정표 항목](instructor.md#사전-점검과-개인-배정표)
 2. **로컬 PC**에서 아래 명령을 실행하고, 복사한 `.env`에 배정값을 입력합니다. 이미 `.env`가 있다면 값을 확인하고 재사용합니다. `DB_PRIVATE_IP`는 2A에서 채웁니다. `ALB_DNS`와 `RDS_ENDPOINT`에는 포트 없는 호스트 이름을, `DB_SECRET_ARN`에는 비밀번호를 보관한 AWS Secret의 식별자만 넣습니다. [환경 변수 예제](lab.env.example)
 
    ~~~bash
-   docker info
-   aws --version
    python3 --version
    if [ ! -f labs/03-ecs/.env ]; then
      cp labs/03-ecs/lab.env.example labs/03-ecs/.env
    fi
    ~~~
 
-3. 수업에서 안내한 임시 인증을 적용합니다. 프로필을 받았다면 `export AWS_PROFILE='<프로필명>'`에 이름을 넣고, IAM Identity Center 프로필은 `aws sso login --profile "$AWS_PROFILE"`로 로그인합니다. `.env`를 편집한 뒤 아래를 실행해 **Account가 `LAB_ACCOUNT_ID`와 콘솔의 계정 ID에 일치**하는지 확인합니다.
+3. **AWS 콘솔**의 계정 ID와 리전을 `.env`의 `LAB_ACCOUNT_ID`, `AWS_REGION`과 대조합니다. **로컬 PC**에서 설정을 읽습니다.
 
    ~~~bash
    set -a
    source labs/03-ecs/.env
    set +a
    LAB=labs/03-ecs/scripts
-   aws sts get-caller-identity --output table
    ~~~
 
 ### 1. 내 ECR에 이미지를 올리고 ECS on EC2에 배포
 
 **ECR**은 컨테이너 이미지 저장소입니다. **AWS 콘솔 → Amazon ECR → Private repositories → Create repository**에서 `ECR_REPOSITORY` 이름으로 생성하고, 같은 커밋 태그가 덮어써지지 않도록 **Tag immutability → Immutable**을 선택합니다.
 
-**로컬 PC**에서 첫 이미지를 올리고 Task Definition JSON을 출력합니다. **Task Definition**은 이미지, 컨테이너 포트, 역할 등을 담은 실행 설정입니다. `IMAGE_URI`에는 이미지 내용을 식별하는 **digest**가 들어 있습니다. [이미지 업로드 스크립트](scripts/publish-image.sh) · [Day 3 Dockerfile](Dockerfile)
+[GitHub에서 첫 이미지를 게시](automation.md#1-첫-이미지를-ecr에-게시)하고 실행 Summary의 `Image:` 주소를 복사합니다. **로컬 PC**에서 아래에 붙여넣고 **Task Definition**(이미지, 포트, 역할 등을 담은 실행 설정) JSON을 출력합니다. 주소의 **digest**는 이미지 내용을 식별하는 값입니다.
 
 ~~~bash
-IMAGE_URI=$(bash "$LAB/publish-image.sh") && export IMAGE_URI
+export IMAGE_URI='<1단계 Actions Summary의 이미지 digest 주소>'
 TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 stateless
 ~~~
 
@@ -100,7 +97,7 @@ TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 rds
 
 #### 2B 관찰 · ECS on EC2 롤링 배포
 
-[실습용 IAM 액세스 키로 GitHub Actions를 연결](automation.md)한 뒤 [롤링 관찰](rolling.md)을 진행합니다. `main` 변경에 따라 **같은 RDS를 사용한 채 앱 Task가 교체**되는 과정을 확인합니다.
+[자동배포를 켠](automation.md#2-2b-롤링에서-자동배포-켜기) 뒤 [롤링 관찰](rolling.md)을 진행합니다. `main` 변경에 따라 **같은 RDS를 사용한 채 앱 Task가 교체**되는 과정을 확인합니다.
 
 ### 3. Fargate에서 같은 이미지와 RDS 사용
 

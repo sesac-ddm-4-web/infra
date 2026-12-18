@@ -4,7 +4,7 @@
 
 | 구간 | 진행 시간 |
 |---|---:|
-| 개요·개인 콘솔 및 CLI 계정 확인 | 35분 |
+| 개요·개인 콘솔 계정 확인 | 35분 |
 | 개인 ECR 업로드·ECS on EC2 배포 | 80분 |
 | PostgreSQL EC2와 RDS 전환 | 85분 |
 | 2B · 무중단 배포 전략 비교·EC2 롤링 관찰 | 25분 |
@@ -16,20 +16,20 @@
 
 ### 사전 점검과 개인 배정표
 
-- 학생과 같은 역할로 리허설합니다. ECR 저장소 생성·push, ECS Task Definition 등록 및 Service 생성·갱신·정리, 실습용 DB EC2 시작·종료와 Session Manager 콘솔 접속이 되는지 확인합니다. ECR 인증 토큰과 대상 리소스 접근, 지정된 EC2 프로파일과 ECS 실행 역할의 `iam:PassRole`(서비스에 역할을 넘기는 권한), 서비스 연결 역할과 계정별 EC2·Fargate 용량을 확인합니다.
-- 학생 인증은 수업에서 발급한 임시 자격을 사용합니다. 실습 중 콘솔과 CLI의 계정이 맞는지 먼저 확인할 수 있도록 개인별 이름과 식별자 목록을 전달합니다. 앱 Secret은 ARN만 전달하고 관리자 Secret의 값과 권한은 초기화 담당자에게 둡니다.
+- 학생과 같은 역할로 리허설합니다. ECR 저장소 생성, Actions의 첫 이미지 게시(`image-only`), ECS Task Definition 등록 및 Service 생성·갱신·정리, 실습용 DB EC2 시작·종료와 Session Manager 콘솔 접속이 되는지 확인합니다. ECR 인증 토큰과 대상 리소스 접근, 지정된 EC2 프로파일과 ECS 실행 역할의 `iam:PassRole`(서비스에 역할을 넘기는 권한), 서비스 연결 역할과 계정별 EC2·Fargate 용량을 확인합니다.
+- 학생 인증은 수업에서 발급한 임시 자격을 사용합니다. 실습 중 콘솔의 계정·리전이 배정값과 맞는지 먼저 확인할 수 있도록 개인별 이름과 식별자 목록을 전달합니다. 앱 Secret은 ARN만 전달하고 관리자 Secret의 값과 권한은 초기화 담당자에게 둡니다.
 - 수업 전에 개인 계정 하나에서 **ECR 업로드 → ECS on EC2 → DB EC2 → RDS → Actions 롤링 → Fargate**를 검증합니다. 앱 Task와 DB 초기화 호스트의 외부 연결도 점검합니다. RDS 초기화 후 수업용 메시지는 비워 둡니다.
-- 로컬 Docker와 AWS CLI, Bash, Python 3, Terraform 1.12와 공급자 다운로드를 사전 점검합니다. x86_64 이미지 빌드가 막히는 경우에는 승인된 수업 소스의 같은 Linux x86_64 이미지를 그 학생의 ECR에 같은 커밋 SHA 태그로 준비해 배포 실습을 계속할 수 있습니다. 전달할 때 이미지 digest와 커밋 SHA를 같이 기록합니다.
+- 로컬 Bash, Python 3, Terraform 1.12와 공급자 다운로드를 사전 점검합니다. 첫 이미지 게시에는 학생별 GitHub 환경의 배포 키와 GitHub 호스팅 러너가 필요합니다. 강사의 사설 RDS 초기화 절차에는 AWS CLI와 Session Manager 플러그인이 필요합니다.
 
 | 전달 항목 | 개인 배정값 |
 |---|---|
-| 로그인 | 계정 ID(`LAB_ACCOUNT_ID`), 리전(`AWS_REGION`), CLI 인증·프로필, 허용할 접속 CIDR |
+| 로그인 | 계정 ID(`LAB_ACCOUNT_ID`), 리전(`AWS_REGION`), 콘솔 로그인 안내, 허용할 접속 CIDR |
 | ECR·ECS | 학생이 만들 `ECR_REPOSITORY` 이름, `ECS_CLUSTER`, Service 이름 `EC2_SERVICE`·`FARGATE_SERVICE`, `LOG_GROUP` |
 | 앱 실행 | 사설 앱 서브넷 ID 두 개(`APP_SUBNET_IDS`, 공백 없이 쉼표로 구분), 앱 Task 보안 그룹 `APP_TASK_SG`, `TASK_EXECUTION_ROLE_ARN` |
 | 로드 밸런서 | `ALB_DNS`(포트 없는 DNS), `EC2_TARGET_GROUP_ARN`, `FARGATE_TARGET_GROUP_ARN` |
 | 학생이 만들 DB EC2 | `VPC_CIDR`, DB 사설 서브넷 ID, DB EC2 보안 그룹, EC2 인스턴스 프로파일, 인스턴스 유형·스토리지 |
 | 사설 RDS | 사전 초기화한 개인 DB의 `RDS_ENDPOINT`(포트 없는 DNS), 개인 앱 `DB_SECRET_ARN` |
-| GitHub Actions | 학생 실습 저장소 주소, 3회차 배포 전용 IAM 액세스 키 |
+| GitHub Actions | 학생 실습 저장소 주소, 3회차 배포 전용 IAM 액세스 키(실습 1에서 등록) |
 
 ### 1. 학생별 VPC, ALB와 ECS 용량
 
