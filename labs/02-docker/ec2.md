@@ -1,6 +1,6 @@
 # 2회차 · EC2와 자동배포 연결
 
-4A에서 새 EC2를 준비하고 4B에서도 같은 인스턴스와 DB를 사용합니다.
+4A에서 새 EC2를 준비하고 4B에서도 같은 인스턴스와 DB를 사용합니다. 이미 GHCR로 준비했다면 [기존 EC2 전환](#기존-ec2를-docker-hub로-전환)부터 진행합니다.
 
 ## 0. AWS 콘솔에서 EC2 준비
 
@@ -43,13 +43,13 @@ git clone -b main git@github.com:OWNER/REPO.git "$HOME/sesac-day2"
 cd "$HOME/sesac-day2"
 ~~~
 
-**EC2의 저장소 루트**에서 아래를 실행합니다. 이미지 주소의 `owner/repo`는 내 저장소 주소를 소문자로 적습니다.
+**EC2의 저장소 루트**에서 아래를 실행합니다. 아래 이미지 주소에서 `docker-user`를 내 Docker Hub 사용자명으로 바꿉니다.
 
 ~~~bash
 sudo install -d -m 700 /opt/sesac-day2
 sudo install -m 644 labs/02-docker/postgres/10-create-app.sh /opt/sesac-day2/10-create-app.sh
 sudo install -m 644 labs/01-ec2/postgres/schema.sql /opt/sesac-day2/20-schema.sql
-printf '%s\n' ghcr.io/owner/repo | sudo tee /opt/sesac-day2/image-repository
+printf '%s\n' docker.io/docker-user/sesac-day2 | sudo tee /opt/sesac-day2/image-repository
 sudo touch /opt/sesac-day2/db.env /opt/sesac-day2/app.env
 sudo chmod 600 /opt/sesac-day2/db.env /opt/sesac-day2/app.env
 ~~~
@@ -78,11 +78,20 @@ sudo docker exec sesac-day2-db sh -c \
   'PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U sesac_app -d sesac_lab -c "SELECT body FROM public.infra_messages;"'
 ~~~
 
-## 2. GHCR에 첫 이미지 게시
+## 2. Docker Hub에 첫 이미지 게시
 
-1. 내 실습 저장소의 **Settings → Secrets and variables → Actions → Variables**에 `DAY2_DEPLOY_ENABLED=true`를 등록합니다. Day 1의 `EC2_DEPLOY_STAGE`가 남아 있다면 삭제합니다. 4A에서는 `DAY2_BUILDER`를 비워 두거나 `dockerfile`을 사용합니다.
-2. **Actions → 02 · Docker lab CI/CD → Run workflow → main**으로 첫 이미지를 게시합니다. `DAY2_SSM_DOC`는 다음 단계에서 등록합니다. 이번 실행에서는 `publish`의 성공을 확인합니다.
-3. [조직의 Packages 탭](https://github.com/orgs/sesac-ddm-4-web/packages)에서 내 실습 저장소 이름과 같은 패키지를 선택합니다. 패키지 관리자 권한으로 **Package settings → Danger Zone → Change visibility → Public**을 선택합니다. 공개하면 누구나 이미지를 받을 수 있고, 다시 Private으로 바꿀 수 없습니다. [GitHub 패키지 공개 설정](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization)
+1. **Docker Hub → Repositories → Create repository**에서 내 계정 아래에 이름이 `sesac-day2`인 **Public** 저장소를 만듭니다.
+2. **[Docker Home](https://app.docker.com/) → 프로필 → Account settings → Personal access tokens → Generate new token**에서 **Repo Read & Write** 권한으로 토큰을 발급합니다. 실습 기간에 맞춰 만료일을 정하고 생성 직후 토큰을 복사합니다. [Docker Hub 토큰 발급](https://docs.docker.com/security/access-tokens/personal-access-tokens/)
+3. **GitHub → 내 실습 저장소 → Settings → Secrets and variables → Actions**에서 등록합니다.
+
+   | 위치 | 이름 | 값 |
+   |---|---|---|
+   | Variables | `DOCKERHUB_USERNAME` | 내 Docker Hub 사용자명 |
+   | Secrets | `DOCKERHUB_TOKEN` | 발급한 토큰 |
+   | Variables | `DAY2_DEPLOY_ENABLED` | `true` |
+
+   Day 1의 `EC2_DEPLOY_STAGE`가 남아 있다면 삭제합니다. 4A에서는 `DAY2_BUILDER`를 비워 두거나 `dockerfile`을 사용합니다.
+4. 앱 인사말을 바꾸고 `main`에 커밋·푸시합니다. **Actions → 02 · Docker lab CI/CD**에서 `publish`가 성공하고 Docker Hub의 `sesac-day2`에 실행별 태그가 보이면 됩니다. `DAY2_SSM_DOC`는 다음 단계에서 등록합니다.
 
 ## 3. Run Command와 GitHub Actions 연결
 
@@ -109,15 +118,29 @@ sudo docker exec sesac-day2-db sh -c \
 
 [4A로 돌아가 브라우저에서 확인](README.md#4a-dockerfile로-ec2-자동배포)
 
+## 기존 EC2를 Docker Hub로 전환
+
+1. GitHub에서 `DAY2_SSM_DOC`의 기존 값을 메모하고 변수를 잠시 삭제합니다. 위 [2단계](#2-docker-hub에-첫-이미지-게시)에 따라 Docker Hub 저장소와 인증을 설정하고 첫 게시까지 확인합니다.
+2. **EC2 Session Manager 셸**에서 `docker-user`를 내 Docker Hub 사용자명으로 바꾸고 아래를 실행합니다.
+
+   ~~~bash
+   printf '%s\n' docker.io/docker-user/sesac-day2 | sudo tee /opt/sesac-day2/image-repository
+   sudo docker pull docker.io/docker-user/sesac-day2:day2
+   ~~~
+
+3. **AWS 콘솔 → Systems Manager → Documents**에서 기존 Day 2 문서를 열고, 최신 [deploy-ec2.yml](deploy-ec2.yml) 내용으로 새 버전을 저장합니다. **Versions**에서 그 버전을 **Default version**으로 지정합니다. [SSM 문서 버전](https://docs.aws.amazon.com/systems-manager/latest/userguide/documents.html)
+4. GitHub의 `DAY2_SSM_DOC`에 기존 문서 이름을 다시 등록합니다. 앱을 변경해 `main`에 푸시한 뒤 `publish`·`deploy` 성공과 EC2의 `/version`을 확인합니다.
+
 ## 문제 해결
 
 | 증상 | 확인 |
 |---|---|
 | GitHub SSH에서 `Permission denied (publickey)` | EC2의 `~/.ssh/id_ed25519.pub`를 내 GitHub 계정에 등록했는지 확인합니다. 이전 안내로 이미 복제한 경우 저장소에서 `git config --local --get core.sshCommand`를 확인하고, `~/.ssh/sesac-day2`를 지정한 설정이면 `git config --local --unset core.sshCommand`를 실행합니다. |
 | Run Command에서 `ENV_VAR` 파라미터를 읽지 못함 | EC2 셸의 `amazon-ssm-agent -version`이 3.3.2746.0 미만이면 AWS 콘솔의 Run Command에서 [AWS-UpdateSSMAgent](https://docs.aws.amazon.com/systems-manager/latest/userguide/run-command-tutorial-update-software.html)를 실행합니다. |
+| Docker Hub 게시 실패 | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, 대상 저장소 이름, 토큰의 쓰기 권한을 확인합니다. |
 | Actions의 `deploy`가 건너뛰어짐 | `publish` 성공 여부와 `DAY2_SSM_DOC` 확인 |
 | Run Command가 `AccessDenied`로 실패 | IAM 정책의 Day 2 문서 ARN과 인스턴스 ARN 확인 |
-| EC2에서 이미지 pull이 실패 | GHCR 패키지 공개 여부, `/opt/sesac-day2/image-repository`의 주소, EC2의 HTTPS 송신 확인 |
+| EC2에서 이미지 pull이 실패 | Docker Hub 저장소가 Public인지, `/opt/sesac-day2/image-repository`의 주소, EC2의 HTTPS 송신 확인 |
 | 8080 포트를 이미 사용 중 | 같은 EC2에서 Day 1의 `sesac-api`가 실행 중이면 Session Manager 셸에서 `sudo systemctl disable --now sesac-api`를 실행합니다. |
 | 앱 접속이 안 됨 | EC2에서 `sudo docker ps`, `sudo docker logs sesac-day2-app`, `curl -fsS http://127.0.0.1:8080/version` 실행. EC2 내부에서 응답하면 보안 그룹의 8080과 현재 내 IP를 확인 |
 

@@ -3,9 +3,9 @@ description: Pull the Day 2 release and replace the Spring container on EC2.
 parameters:
   Image:
     type: String
-    description: The public GHCR image tagged for this Actions run.
+    description: The public Docker Hub image tagged for this Actions run.
     interpolationType: ENV_VAR
-    allowedPattern: '^ghcr\.io/[a-z0-9-]+/[a-z0-9._-]+:[a-f0-9]{40}-[0-9]+-[0-9]+$'
+    allowedPattern: '^docker\.io/[a-z0-9_-]+/sesac-day2:[a-f0-9]{40}-[0-9]+-[0-9]+$'
 mainSteps:
   - action: aws:runShellScript
     name: deployApp
