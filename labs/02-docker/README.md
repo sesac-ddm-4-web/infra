@@ -120,13 +120,15 @@ compose=(docker compose -p sesac-day2 --env-file labs/02-docker/.env -f labs/02-
 
 ### 4A. Dockerfile로 EC2 자동배포
 
-**Actions**가 테스트와 Dockerfile 빌드를 실행하고, 이미지를 **GHCR**에 게시합니다. **SSM Run Command**가 EC2에서 그 이미지를 받아 앱 컨테이너를 교체합니다. EC2의 PostgreSQL은 한 번 수동으로 띄우고, 이후 앱 배포에서도 같은 DB 볼륨을 씁니다.
+**Actions**가 테스트와 Dockerfile 빌드를 실행하고, 이미지를 **GHCR**(GitHub의 컨테이너 이미지 저장소)에 게시합니다. **SSM Run Command**가 EC2에서 그 이미지를 받아 앱 컨테이너를 교체합니다. EC2의 PostgreSQL은 한 번 수동으로 띄우고, 이후 앱 배포에서도 같은 DB 볼륨을 씁니다.
 
-1. [EC2와 배포 연결 준비](ec2.md)를 따라 Day 1 인스턴스와 AWS 액세스 키를 재사용합니다. PostgreSQL을 준비하고, Dockerfile 이미지를 처음 게시해 패키지를 공개한 뒤 Run Command를 연결합니다.
-2. **Actions → 02 · Docker lab CI/CD → Run workflow → main**을 실행합니다. `publish`와 `deploy`가 둘 다 성공하면 브라우저에서 `http://<내 EC2 공인 IPv4>:8080`을 엽니다. `/version`에는 Actions가 빌드한 커밋 SHA가 표시됩니다.
+1. [EC2와 배포 연결 준비](ec2.md)를 따릅니다. Day 1 리소스를 정리했다면 콘솔에서 Day 2 EC2를 새로 만듭니다. EC2에 PostgreSQL을 띄우고 Dockerfile 이미지를 처음 게시해 패키지를 공개한 뒤 Run Command를 연결합니다.
+2. 연결 안내의 마지막 **Actions → 02 · Docker lab CI/CD → Run workflow → main** 실행에서 `publish`와 `deploy`가 둘 다 성공하면 브라우저에서 `http://<내 EC2 공인 IPv4>:8080`을 엽니다. `/version`에는 Actions가 빌드한 커밋 SHA가 표시됩니다.
 3. EC2 앱 화면에서 메시지 한 건을 저장합니다. [DemoController.java](../../backend/src/main/java/kr/ssac/infra/DemoController.java)의 인사말을 바꿔 내 포크의 `main`에 반영합니다. Actions 배포가 성공하면 EC2 화면을 새로고침해 **새 인사말과 방금 저장한 메시지**를 확인합니다.
 
 ### 4B. Jib로 EC2 자동배포
+
+4A에서 준비한 EC2, DB 볼륨, 배포 연결을 그대로 사용합니다. 처음 시작한다면 [4A](#4a-dockerfile로-ec2-자동배포)를 먼저 진행해 EC2에 비교용 메시지를 저장합니다.
 
 1. 내 포크의 **Settings → Secrets and variables → Actions → Variables**에 `DAY2_BUILDER=jib`를 추가합니다.
 2. 인사말을 한 번 더 바꿔 내 `main`에 반영합니다. 코드 변경 없이 같은 커밋으로 비교하려면 **Run workflow → main**을 실행합니다. Actions의 `Publish the tested image to GHCR` 로그에 `using jib`가 나오고 `deploy`가 성공하는지 확인합니다.
@@ -147,5 +149,6 @@ compose=(docker compose -p sesac-day2 --env-file labs/02-docker/.env -f labs/02-
 
    - **EC2를 계속 쓸 때** 내 인스턴스의 Session Manager 셸에서 `sudo docker stop sesac-day2-app sesac-day2-db`로 실행 중인 컨테이너를 멈춥니다. 다시 실습할 때는 `sudo docker start sesac-day2-db sesac-day2-app`을 실행합니다. EC2의 메시지까지 지우려면 앱·DB 컨테이너를 삭제한 뒤 `sudo docker volume rm sesac-day2-db`를 실행합니다.
    - **EC2 사용을 마칠 때** 직접 만든 인스턴스의 ID를 대조한 뒤 AWS 콘솔에서 종료합니다. 상태가 `Terminated`로 바뀌면 남은 실습용 EBS 볼륨과 보안 그룹도 확인합니다. 강사가 배정한 리소스는 강사 안내에 따라 반납합니다.
-   - **SSM·IAM**에서 직접 만든 Day 2 Run Command 문서를 삭제하고, Day 1 IAM 정책에 추가한 해당 문서의 ARN을 제거합니다. `day1-ec2` 환경과 AWS 액세스 키까지 더 이상 쓸 일이 없다면 [Day 1 정리 절차](../01-ec2/README.md#실습-종료--내가-만든-리소스-정리하기)에 따라 정리합니다.
+   - **SSM·IAM**에서 Day 2 Run Command 문서와 이 실습을 위해 추가한 인라인 정책을 삭제합니다. Day 2에서 새로 발급한 액세스 키와 실습 전용 사용자를 삭제하고, 직접 만든 EC2 역할은 연결된 다른 인스턴스가 없을 때 정리합니다. 배정받은 자격 증명은 강사 안내에 따릅니다.
+   - **GitHub**에서 Day 2용 읽기 전용 배포 키를 등록했다면 삭제합니다. `day1-ec2` 환경의 실습 키와 `AWS_REGION`, `INSTANCE_ID`는 다른 실습에서 사용 중인지 확인한 뒤 정리합니다.
    - **GHCR**에서 내 포크 이름과 같은 패키지를 확인합니다. 다른 실습이나 배포에서 이미지를 사용하지 않으면 그 패키지를 삭제합니다.
