@@ -1,6 +1,6 @@
 resource "aws_db_subnet_group" "postgres" {
   name       = "${var.name}-postgres"
-  subnet_ids = [for sn in aws_subnet.db : sn.id]
+  subnet_ids = [for sn in aws_subnet.app : sn.id]
 }
 
 resource "aws_db_instance" "postgres" {
@@ -28,5 +28,5 @@ resource "aws_db_instance" "postgres" {
   delete_automated_backups = true
   deletion_protection      = false
 
-  depends_on = [aws_route_table_association.db]
+  depends_on = [aws_route_table_association.app]
 }

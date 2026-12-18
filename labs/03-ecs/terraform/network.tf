@@ -34,15 +34,6 @@ resource "aws_subnet" "app" {
   tags                    = { Name = "${var.name}-app-${each.key}" }
 }
 
-resource "aws_subnet" "db" {
-  for_each                = local.slots
-  vpc_id                  = aws_vpc.lab.id
-  availability_zone       = each.value.az
-  cidr_block              = cidrsubnet(var.vpc_cidr, 8, 32 + each.value.index)
-  map_public_ip_on_launch = false
-  tags                    = { Name = "${var.name}-db-${each.key}" }
-}
-
 resource "aws_internet_gateway" "lab" {
   vpc_id = aws_vpc.lab.id
 }
@@ -84,17 +75,6 @@ resource "aws_route_table_association" "app" {
   for_each       = aws_subnet.app
   subnet_id      = each.value.id
   route_table_id = aws_route_table.private.id
-}
-
-# These DB subnets have only the implicit VPC-local route.
-resource "aws_route_table" "db" {
-  vpc_id = aws_vpc.lab.id
-}
-
-resource "aws_route_table_association" "db" {
-  for_each       = aws_subnet.db
-  subnet_id      = each.value.id
-  route_table_id = aws_route_table.db.id
 }
 
 resource "aws_security_group" "tier" {

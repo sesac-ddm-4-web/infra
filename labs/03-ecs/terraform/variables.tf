@@ -20,7 +20,7 @@ variable "vpc_cidr" {
   type    = string
   default = "10.61.0.0/16"
   validation {
-    condition     = can(regex("^10\\.[0-9]{1,3}\\.0\\.0/16$", var.vpc_cidr)) && can(cidrsubnet(var.vpc_cidr, 8, 32))
+    condition     = can(regex("^10\\.[0-9]{1,3}\\.0\\.0/16$", var.vpc_cidr)) && can(cidrsubnet(var.vpc_cidr, 8, 17))
     error_message = "Choose a non-overlapping 10.x.0.0/16 for this lab."
   }
 }

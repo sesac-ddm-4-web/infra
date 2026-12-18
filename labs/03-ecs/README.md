@@ -61,7 +61,7 @@ TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 stateless
    |---|---|
    | 이름·AMI | 실습 ID를 포함한 이름 · Amazon Linux 2023 x86_64 |
    | 용량·스토리지 | 예: t3.small · gp3 8 GiB · Delete on termination 켜기 |
-   | 네트워크 | 만든 **DB 사설 서브넷과 DB 보안 그룹** · 공인 IP 끄기 |
+   | 네트워크 | **ECS 호스트와 같은 사설 서브넷**, **DB EC2 보안 그룹** · 공인 IP 끄기 |
    | 접속·역할 | 키 페어 없이 생성 · 앞에서 만든 DB IAM 인스턴스 프로파일 |
    | Advanced details → User data | `/tmp/db-init.sh` 내용 붙여넣기 |
 
@@ -130,7 +130,7 @@ iac init -backend=false -input=false
 iac test -no-color -verbose
 ~~~
 
-두 테스트가 `pass`하고 아래 차이가 보이면 성공입니다. `desired_count`는 Service가 유지할 Task 수입니다.
+두 테스트가 `pass`하고 아래 차이가 보이면 성공입니다. 두 계획 모두 수동 실습과 같이 공개 서브넷 2개와 사설 서브넷 2개를 사용합니다. `desired_count`는 Service가 유지할 Task 수입니다.
 
 | 계획 | `desired_count` | 초기화용 ECS 호스트 → RDS 5432 |
 |---|---:|---|

@@ -23,9 +23,9 @@
 |---|---|
 | 로그인 | 계정 ID(`LAB_ACCOUNT_ID`), 리전(`AWS_REGION`), 브라우저 접속용 내 공인 IPv4 |
 | ECR·ECS | 내 `ECR_REPOSITORY` 이름, `ECS_CLUSTER`, Service 이름 `EC2_SERVICE`·`FARGATE_SERVICE`, `LOG_GROUP` |
-| 앱 실행 | 사설 앱 서브넷 ID 두 개(`APP_SUBNET_IDS`, 공백 없이 쉼표로 구분), 앱 Task 보안 그룹 `APP_TASK_SG`, `TASK_EXECUTION_ROLE_ARN` |
+| 앱 실행 | 공용으로 쓰는 사설 서브넷 ID 두 개(`APP_SUBNET_IDS`, 공백 없이 쉼표로 구분), 앱 Task 보안 그룹 `APP_TASK_SG`, `TASK_EXECUTION_ROLE_ARN` |
 | 로드 밸런서 | `ALB_DNS`(포트 없는 DNS), `EC2_TARGET_GROUP_ARN`, `FARGATE_TARGET_GROUP_ARN` |
-| DB EC2 | `VPC_CIDR`, DB 사설 서브넷 ID, DB EC2 보안 그룹, EC2 인스턴스 프로파일, 인스턴스 유형·스토리지 |
+| DB EC2 | `VPC_CIDR`, DB EC2 보안 그룹, EC2 인스턴스 프로파일, 인스턴스 유형·스토리지 |
 | 사설 RDS | 2B에서 만든 DB의 `RDS_ENDPOINT`(포트 없는 DNS), 개인 앱 `DB_SECRET_ARN` |
 | GitHub Actions | 내 실습 저장소 주소, 3회차 배포 전용 IAM 액세스 키(실습 1에서 등록) |
 
@@ -35,9 +35,9 @@
 |---|---|---|
 | VPC | 10.60.0.0/16 | DNS resolution과 hostnames 활성화 |
 | 공개 서브넷 두 개 | 10.60.0.0/24, 10.60.1.0/24 | 다른 AZ, 기본 경로 인터넷 게이트웨이. ALB와 NAT 배치 |
-| 앱 사설 서브넷 두 개 | 10.60.16.0/24, 10.60.17.0/24 | ECS 호스트와 Task. 기본 경로 NAT. 공개 IP 없음 |
-| 2A DB 사설 서브넷 | 10.60.32.0/24 | PostgreSQL EC2. 기본 경로 NAT. 공개 IP 없음 |
-| 2B RDS 사설 서브넷 두 개 | 10.60.34.0/24, 10.60.35.0/24 | 서로 다른 AZ의 RDS DB subnet group. VPC 내부 경로 이용 |
+| 사설 서브넷 두 개 | 10.60.16.0/24, 10.60.17.0/24 | 공개 서브넷과 같은 두 AZ에 하나씩. ECS 호스트·Task, PostgreSQL EC2, RDS에서 함께 사용. 기본 경로 NAT, 공인 IP 없음 |
+
+가용 영역(AZ) 두 곳에 공개·사설 서브넷을 하나씩 만들어 **총 4개**를 사용합니다. ALB에는 공개 서브넷 두 개를 연결하고, 2B의 RDS 서브넷 그룹에는 사설 서브넷 두 개를 등록합니다. RDS는 이 그룹에서 한 AZ를 골라 실행하는 Single-AZ로 설정합니다.
 
 | 보안 그룹 | 인바운드 | 아웃바운드 |
 |---|---|---|
@@ -49,7 +49,7 @@
 
 사설 실습 자원은 간단히 IPv4 송신을 허용하고 NAT를 통해 외부 서비스로 나갑니다. SSH 포트는 열지 않고 SSM으로 관리합니다. NAT 하나와 DB EC2 한 대를 쓰는 단기 실습이며 고가용성 설계가 아닙니다. ALB는 참가자 출발지로 제한합니다. 예시 HTTP와 DB에는 실제 개인정보를 입력하지 않습니다.
 
-1. **VPC 콘솔**에서 위 VPC와 서브넷을 만듭니다. 인터넷 게이트웨이를 VPC에 연결하고, 공개 라우팅 테이블의 `0.0.0.0/0`을 게이트웨이로 보냅니다. 공개 서브넷에 NAT 게이트웨이를 만들고 앱·DB EC2 사설 서브넷의 기본 경로가 NAT를 사용하도록 연결합니다. 위 표대로 보안 그룹을 만듭니다.
+1. **VPC 콘솔**에서 위 VPC와 서브넷 4개를 만듭니다. 인터넷 게이트웨이를 VPC에 연결하고, 공개 라우팅 테이블의 `0.0.0.0/0`을 인터넷 게이트웨이로 보냅니다. 공개 서브넷 한 곳에 NAT 게이트웨이를 만들고, 두 사설 서브넷의 `0.0.0.0/0`은 이 NAT로 보냅니다. 위 표대로 보안 그룹을 만듭니다.
 2. **EC2 → Target Groups**에서 유형 **IP**, HTTP 8080, 헬스 체크 `/health`, 정상 코드 200인 그룹을 두 개 만듭니다. 두 공개 서브넷에 internet-facing ALB를 만들고, HTTP 80 리스너는 EC2용 그룹, HTTP 8080 리스너는 Fargate용 그룹에 연결합니다. 대상 Task는 Service가 등록합니다.
 3. **Secrets Manager**에서 앱 비밀번호를 담은 평문 문자열 Secret을 만듭니다. 예를 들어 `openssl rand -hex 24`로 만든 값을 JSON 객체로 감싸지 않고 저장합니다. 기본 AWS 관리형 키를 선택하고 ARN을 `DB_SECRET_ARN`으로 기록합니다.
 4. **CloudWatch Logs**에서 실습 로그 그룹을 만들고 이름을 기록합니다. 보존 기간 예시는 7일입니다. **IAM → Roles**에서 아래 EC2 역할과 [Task Execution Role](#task-execution-role-만들기)을 만듭니다.
@@ -64,7 +64,7 @@ DB EC2 프로파일 (ec2.amazonaws.com)
   secretsmanager:GetSecretValue — 개인 앱 Secret ARN 하나
 ~~~
 
-5. **ECS → Clusters**에서 클러스터를 만듭니다. **EC2 → Launch instances**에서 Amazon ECS 최적화 Amazon Linux 2023 x86_64 AMI, 예시 유형 `t3.medium`, 앱 사설 서브넷, ECS EC2 보안 그룹과 ECS EC2 인스턴스 프로파일을 선택합니다. 공인 IP를 끄고 **Advanced details → User data**에 아래를 넣습니다. 클러스터 이름은 내 값으로 바꿉니다.
+5. **ECS → Clusters**에서 클러스터를 만듭니다. **EC2 → Launch instances**에서 Amazon ECS 최적화 Amazon Linux 2023 x86_64 AMI, 예시 유형 `t3.medium`, 사설 서브넷 두 개 중 하나, ECS EC2 보안 그룹과 ECS EC2 인스턴스 프로파일을 선택합니다. 공인 IP를 끄고 **Advanced details → User data**에 아래를 넣습니다. 클러스터 이름은 내 값으로 바꿉니다.
 
 ~~~bash
 #!/usr/bin/env bash
@@ -104,11 +104,11 @@ ECS Cluster의 **Infrastructure**에서 호스트가 ACTIVE인지 확인합니�
 
 ### 2A. PostgreSQL EC2 준비
 
-앞에서 만든 DB 사설 서브넷, DB 보안 그룹, DB 인스턴스 프로파일과 앱 Secret ARN을 사용해 [2A에서 DB EC2를 만듭니다](README.md#2a-내-사설-서브넷에-postgresql-ec2-만들기). 부팅 스크립트가 Secret을 읽고 PostgreSQL 16과 공통 스키마를 초기화합니다.
+앞서 만든 사설 서브넷 중 ECS 호스트가 있는 곳을 선택하고, DB 보안 그룹·DB 인스턴스 프로파일·앱 Secret ARN을 사용해 [2A에서 DB EC2를 만듭니다](README.md#2a-내-사설-서브넷에-postgresql-ec2-만들기). 부팅 스크립트가 Secret을 읽고 PostgreSQL 16과 공통 스키마를 초기화합니다.
 
 ### 2B. 내 RDS PostgreSQL 생성과 초기화
 
-1. 콘솔의 **RDS → Subnet groups**에서 서로 다른 두 AZ의 RDS 사설 서브넷을 사용합니다. **Databases → Create database**에서 PostgreSQL 16, Single-AZ, 공개 접근 **No**, 내 RDS 보안 그룹을 선택합니다. 생성 후 상태가 Available로 바뀔 때까지 기다립니다.
+1. 콘솔의 **RDS → Subnet groups → Create DB subnet group**에서 내 VPC와 앞서 만든 사설 서브넷 두 개(`APP_SUBNET_IDS`)를 선택합니다. **Databases → Create database**에서 PostgreSQL 16, Single-AZ, 방금 만든 DB 서브넷 그룹, 공개 접근 **No**, 내 RDS 보안 그룹을 선택합니다. 생성 후 상태가 `Available`로 바뀔 때까지 기다립니다.
 2. Initial database name에 **sesac_lab**을, 관리자 계정에 **sesac_admin**을 지정합니다. 관리자 비밀번호 관리는 **Manage in AWS Secrets Manager**로 설정합니다. 앱은 관리자와 다른 sesac_app 계정과 내 앱 `DB_SECRET_ARN`을 사용합니다.
 3. RDS 상세에서 연결 호스트 이름과 관리자 Secret ARN을 확인합니다. 로컬 `.env`의 `RDS_ENDPOINT`에는 **포트 없는 DNS 이름**을 적습니다. 로컬 터미널에서 `RDS_ADMIN_SECRET_ARN`과 `DB_SECRET_ARN`을 별도로 설정합니다. ECS 실행 역할은 개인 앱 Secret만 읽습니다.
 4. 스키마 초기화 때만 RDS SG의 5432에 **SSM으로 접속할 ECS 호스트 SG**를 추가합니다. 호스트의 SSM Agent가 원격 포트 포워딩을 지원하는지, 내 AWS 자격 증명으로 해당 인스턴스와 `AWS-StartPortForwardingSessionToRemoteHost` 문서를 사용할 수 있는지 확인합니다. 두 로컬 Bash 터미널에서 같은 AWS 계정으로 로그인합니다. 저장소 루트에서 아래 설정을 각 터미널에 적용합니다.
