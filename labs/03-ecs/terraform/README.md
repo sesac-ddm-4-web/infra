@@ -36,7 +36,7 @@ SSM_HOST_ID=$(aws autoscaling describe-auto-scaling-groups \
 printf '%s\n' "$RDS_ENDPOINT" "$RDS_ADMIN_SECRET_ARN" "$SSM_HOST_ID"
 ~~~
 
-새 RDS 주소, 관리자 Secret ARN, 호스트 ID가 각각 출력돼야 합니다. **로컬 터미널 두 개**에 같은 AWS 인증·리전, 위 세 값, 개인 앱의 `DB_SECRET_ARN`을 설정합니다. 여기에 쓰는 `RDS_ENDPOINT`는 위에서 얻은 새 주소입니다. 초기화 담당자에게는 PostgreSQL 클라이언트 `psql`, AWS Session Manager 플러그인, 호스트 세션 권한과 관리자·앱 Secret 읽기 권한이 필요합니다.
+새 RDS 주소, 관리자 Secret ARN, 호스트 ID가 각각 출력돼야 합니다. **로컬 터미널 두 개**에 같은 AWS 인증·리전, 위 세 값, 개인 앱의 `DB_SECRET_ARN`을 설정합니다. 여기에 쓰는 `RDS_ENDPOINT`는 위에서 얻은 새 주소입니다. 내 로컬 환경에는 PostgreSQL 클라이언트 `psql`, AWS Session Manager 플러그인, 호스트 세션 권한과 관리자·앱 Secret 읽기 권한이 필요합니다.
 
 **터미널 1**에서 [SSM 터널 스크립트](../scripts/open-rds-tunnel.sh)를 실행하고 열어 둡니다.
 

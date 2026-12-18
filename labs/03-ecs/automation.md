@@ -1,13 +1,27 @@
 # GitHub Actions와 내 ECS Service 연결
 
-**IAM 액세스 키**는 GitHub Actions가 배정받은 AWS 계정에 접근할 때 쓰는 자격 증명입니다. 강사가 준비한 Day 3 키를 GitHub 환경에 등록합니다. 이미지 빌드·게시와 자동배포에 필요한 AWS CLI 명령은 GitHub 러너에서 실행됩니다.
+**IAM 액세스 키**는 GitHub Actions가 내 AWS 계정에 접근할 때 쓰는 자격 증명입니다. 이미지 빌드·게시와 자동배포에 필요한 AWS CLI 명령은 GitHub 러너에서 실행됩니다.
 
 ## 1. 첫 이미지를 ECR에 게시
 
 AWS 콘솔에서 내 비공개 ECR 저장소를 만든 뒤 시작합니다.
 
+### 내 AWS 계정에서 배포용 키 만들기
+
+1. **AWS 콘솔 → IAM → Users → Create user**에서 내 배포 전용 사용자를 만듭니다. 콘솔 로그인 권한은 끈 상태로 둡니다.
+2. [ECR·ECS 배포 정책](iam/github-release-permissions.json)의 계정·리전·저장소·클러스터·Service 이름과 Task Execution Role 이름을 내 값으로 바꿔 사용자 인라인 정책으로 붙입니다. Fargate용 Service 이름도 이때 정합니다.
+3. 방금 만든 사용자에서 **Security credentials → Create access key → Application running outside AWS**를 선택합니다. 생성 화면에 표시되는 **Access key ID**와 **Secret access key**를 다음 단계에서 내 GitHub 저장소에 등록합니다. **Secret access key**는 생성할 때만 표시됩니다. [AWS 액세스 키 발급 안내](https://docs.aws.amazon.com/IAM/latest/UserGuide/access-keys-admin-managed.html)
+
+### 내 GitHub 저장소에 등록하기
+
 1. **GitHub → Settings → Environments**에서 `day3-ecs`를 만들고 **Deployment branches and tags → Selected branches and tags**에 `main` 브랜치 규칙을 추가합니다.
-2. 같은 화면의 **Environment secrets**에 배정받은 액세스 키 ID를 `AWS_ACCESS_KEY_ID`, 시크릿 액세스 키를 `AWS_SECRET_ACCESS_KEY`로 등록합니다.
+2. 같은 화면의 **Environment secrets**에 내 AWS 계정에서 직접 발급한 키를 아래처럼 등록합니다.
+
+   | GitHub 시크릿 이름 | AWS 발급 화면의 값 |
+   |---|---|
+   | `AWS_ACCESS_KEY_ID` | Access key ID |
+   | `AWS_SECRET_ACCESS_KEY` | Secret access key |
+
 3. **GitHub → Settings → Secrets and variables → Actions → Variables**에서 다음 값을 등록합니다.
 
 | 변수 | 입력 |

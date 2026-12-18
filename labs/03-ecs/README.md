@@ -1,22 +1,22 @@
 # 3회차 · 내 AWS 환경에서 ECS on EC2, RDS, Fargate 실습
 
-배정받은 개인 실습 계정에서 2회차의 Spring 앱을 실행합니다. **AWS 콘솔**에서 ECS를 구성하고, **GitHub Actions**로 첫 이미지를 게시하고, **로컬 PC**에서는 콘솔에 넣을 설정을 준비합니다. 2B부터는 Actions가 기존 Service의 버전도 갱신합니다. ECS의 **Task**는 실행 중인 컨테이너 작업이고, **Service**는 원하는 Task 수를 유지합니다.
+각자의 AWS 계정에서 2회차의 Spring 앱을 실행합니다. **AWS 콘솔**에서 ECS를 구성하고, **GitHub Actions**로 첫 이미지를 게시하고, **로컬 PC**에서는 콘솔에 넣을 설정을 준비합니다. 2B부터는 Actions가 기존 Service의 버전도 갱신합니다. ECS의 **Task**는 실행 중인 컨테이너 작업이고, **Service**는 원하는 Task 수를 유지합니다.
 
 | 순서 | 실습 | 다음으로 넘어가는 기준 |
 |---|---|---|
 | [1](#1-내-ecr에-이미지를-올리고-ecs-on-ec2에-배포) | ECR에 이미지 업로드 → ECS on EC2 배포 | ALB의 80번 포트에서 화면이 열림 |
 | [2A](#2a-내-사설-서브넷에-postgresql-ec2-만들기) | 별도 PostgreSQL EC2 연결 | EC2 DB에 메시지 저장·조회 |
-| [2B](#2b-같은-ecs-service를-내-rds로-전환) | 같은 ECS Service를 배정받은 RDS에 연결 | RDS에 새 메시지 저장·조회 |
+| [2B](#2b-같은-ecs-service를-내-rds로-전환) | 같은 ECS Service를 내 RDS에 연결 | RDS에 새 메시지 저장·조회 |
 | [2B 롤링](#2b-관찰--ecs-on-ec2-롤링-배포) | Actions로 ECS on EC2의 앱 버전 갱신 | Task 교체 중 요청을 관찰하고 기존 RDS 메시지 확인 |
 | [3](#3-fargate에서-같은-이미지와-rds-사용) | 롤링에서 배포한 이미지로 Fargate 실행 | ALB 8080에서도 같은 앱 버전과 RDS 메시지가 보임 |
 | [4](#4-terraform-모의-계획-비교--전원) | Terraform 모의 계획 두 개 비교 | Task 수와 임시 DB 연결 규칙이 달라짐 |
 
 ### 시작 전 · 개인 실습 계정과 도구 확인
 
-강사가 안내한 3회차 저장소의 **루트**에서 시작합니다. 수업용 코드와 워크플로를 가져온 내 GitHub 저장소의 기본 브랜치는 `main`으로 둡니다. 로컬 PC에 Git, Bash, Python 3가 필요합니다. 필수 실습에서 AWS CLI를 설치하거나 AWS 자격 증명을 로컬에 설정할 필요는 없습니다. Terraform은 4에서 사용합니다. 명령은 같은 **로컬 Bash 터미널**에서 실행합니다. 실제 AWS 작업은 배정받은 계정과 리전에서 진행합니다.
+3회차 실습 저장소의 **루트**에서 시작합니다. 수업용 코드와 워크플로를 가져온 내 GitHub 저장소의 기본 브랜치는 `main`으로 둡니다. 로컬 PC에 Git, Bash, Python 3가 필요합니다. 첫 이미지 게시와 배포에 사용할 AWS CLI는 GitHub Actions에서 실행됩니다. 2B의 RDS 초기화에는 로컬 AWS CLI, Session Manager 플러그인, `psql`이 필요합니다. Terraform은 4에서 사용합니다. 명령은 같은 **로컬 Bash 터미널**에서 실행합니다. AWS 작업은 내 계정과 실습에 사용할 리전에서 진행합니다.
 
-1. **AWS 콘솔**에서 계정 ID와 리전을 확인합니다. 배정표에서 ECS 클러스터·ALB·초기화된 RDS와 2A용 서브넷·보안 그룹·인스턴스 프로파일을 찾습니다. Actions용 IAM 액세스 키는 1단계에서 GitHub에 등록합니다. [개인 배정표 항목](instructor.md#사전-점검과-개인-배정표)
-2. **로컬 PC**에서 아래 명령을 실행하고, 복사한 `.env`에 배정값을 입력합니다. 이미 `.env`가 있다면 값을 확인하고 재사용합니다. `DB_PRIVATE_IP`는 2A에서 채웁니다. `ALB_DNS`와 `RDS_ENDPOINT`에는 포트 없는 호스트 이름을, `DB_SECRET_ARN`에는 비밀번호를 보관한 AWS Secret의 식별자만 넣습니다. [환경 변수 예제](lab.env.example)
+1. **AWS 콘솔**에서 내 계정 ID와 리전을 확인한 뒤 [실습 환경 만들기](instructor.md#1-vpc-alb-ecs-구성)를 따라 VPC, ECS 클러스터·호스트, ALB, IAM 역할과 앱 Secret을 만듭니다. 생성한 이름과 식별자는 [설정값 기록표](instructor.md#시작-전-점검과-설정값-기록)에 적습니다. RDS는 2B에서 만듭니다.
+2. **로컬 PC**에서 아래 명령을 실행하고, 복사한 `.env`에 내 리소스의 값을 입력합니다. 이미 `.env`가 있다면 값을 확인하고 재사용합니다. `DB_PRIVATE_IP`는 2A에서, `RDS_ENDPOINT`는 2B에서 채웁니다. `ALB_DNS`와 `RDS_ENDPOINT`에는 포트 없는 호스트 이름을, `DB_SECRET_ARN`에는 비밀번호를 보관한 AWS Secret의 식별자만 넣습니다. [환경 변수 예제](lab.env.example)
 
    ~~~bash
    python3 --version
@@ -60,9 +60,9 @@ TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 stateless
    | 항목 | 설정 |
    |---|---|
    | 이름·AMI | 실습 ID를 포함한 이름 · Amazon Linux 2023 x86_64 |
-   | 용량·스토리지 | 배정받은 유형과 크기 · Delete on termination 켜기 |
-   | 네트워크 | 배정받은 **DB 사설 서브넷과 DB 보안 그룹** · 공인 IP 끄기 |
-   | 접속·역할 | 키 페어 없이 생성 · 배정받은 DB IAM 인스턴스 프로파일 |
+   | 용량·스토리지 | 예: t3.small · gp3 8 GiB · Delete on termination 켜기 |
+   | 네트워크 | 만든 **DB 사설 서브넷과 DB 보안 그룹** · 공인 IP 끄기 |
+   | 접속·역할 | 키 페어 없이 생성 · 앞에서 만든 DB IAM 인스턴스 프로파일 |
    | Advanced details → User data | `/tmp/db-init.sh` 내용 붙여넣기 |
 
 3. 상태 검사 통과 후 **AWS 콘솔** 인스턴스 상세의 **Private IPv4 address**를 로컬 `.env`의 `DB_PRIVATE_IP`에 넣습니다. **로컬 PC**에서 설정을 다시 읽고 같은 이미지를 사용하는 Task Definition JSON을 출력합니다.
@@ -85,7 +85,7 @@ sudo systemctl is-active postgresql
 
 ### 2B. 같은 ECS Service를 내 RDS로 전환
 
-**RDS**는 AWS가 백업·패치 등 DB 운영을 맡는 서비스입니다. **AWS 콘솔 → RDS → Databases**에서 배정받은 DB가 `Available`, 공개 접근 `No`인지 확인합니다. **Connectivity & security**의 호스트 이름과 `.env`의 `RDS_ENDPOINT`가 같은지 봅니다. 같은 앱 Secret을 사용합니다.
+**RDS**는 AWS가 백업·패치 등 DB 운영을 맡는 서비스입니다. [내 RDS를 생성하고 초기화](instructor.md#2b-내-rds-postgresql-생성과-초기화)한 뒤 **AWS 콘솔 → RDS → Databases**에서 DB가 `Available`, 공개 접근 `No`인지 확인합니다. **Connectivity & security**의 호스트 이름과 `.env`의 `RDS_ENDPOINT`가 같은지 봅니다. 같은 앱 Secret을 사용합니다.
 
 **로컬 PC**에서 RDS 연결을 포함한 Task Definition JSON을 출력합니다. `.env`에서 값을 바꿨다면 2A와 같이 파일을 다시 읽습니다. 앱은 RDS의 호스트 이름과 TLS 인증서를 검증합니다.
 
@@ -145,4 +145,4 @@ iac test -no-color -verbose
 2. **GitHub Settings**에서 `day3-ecs` 환경을 삭제해 두 키를 지우고, [등록한 Actions 배포 변수](automation.md)도 정리합니다. 저장소의 다른 워크플로가 공유하는 변수는 유지합니다.
 3. **AWS 콘솔 → ECS → Services**에서 내가 만든 두 Service의 원하는 Task 수를 0으로 바꾸고, 실행 중인 Task가 0이면 Service를 삭제합니다.
 4. **EC2 → Instances**에서 내 2A DB EC2의 ID를 대조해 종료하고 남은 실습 볼륨을 확인합니다. 다른 실습 환경이 내 이미지를 사용하지 않으면 **ECR**에서 만든 저장소와 이미지를 정리합니다.
-5. **계정 ID와 실습 ID**를 강사에게 전달합니다. 강사가 Actions용 IAM 액세스 키와 배정받은 ECS 호스트·ALB·NAT·RDS·Secret을 정리합니다. [강사 정리 절차](instructor.md#정리)
+5. [정리 절차](instructor.md#정리)를 따라 내 Actions용 IAM 액세스 키와 ECS 호스트·ALB·NAT·RDS·Secret을 정리합니다.
