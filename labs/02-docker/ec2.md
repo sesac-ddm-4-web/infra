@@ -1,64 +1,55 @@
 # 2회차 · EC2와 자동배포 연결
 
-4A에서 EC2와 배포 연결을 한 번 준비하고 4B에서도 그대로 사용합니다. **Day 1 정리를 끝냈다면 0부터 시작합니다.** 배정된 EC2가 남아 있다면 새로 만들지 않고 같은 계정·리전에서 접속과 보안 그룹을 확인합니다.
+4A에서 새 EC2를 준비하고 4B에서도 같은 인스턴스와 DB를 사용합니다.
 
 ## 0. AWS 콘솔에서 EC2 준비
 
-1. **AWS 콘솔 → IAM → Roles**에서 강사가 배정한 **EC2 역할**을 찾습니다. 직접 만들어야 한다면 **Create role → AWS service → EC2**를 고르고 `AmazonSSMManagedInstanceCore`를 붙여 `sesac-day2-ec2-<내실습ID>`처럼 이름을 정합니다. 이 역할은 인스턴스가 Systems Manager에 연결할 때 사용합니다.
-2. **EC2 → Instances → Launch instances**에서 실습용 인스턴스를 만듭니다.
+1. **EC2 → Instances → Launch instances**에서 만듭니다.
 
    | 항목 | 설정 |
    |---|---|
-   | 이름·AMI·유형 | `sesac-day2-<내실습ID>` · Amazon Linux 2023 **x86_64** · 배정받은 유형 |
+   | AMI / 유형 | Amazon Linux 2023 (x86_64), 안내받은 유형 |
    | 키 페어 | Proceed without a key pair |
-   | 네트워크 | 배정받은 공개 서브넷 · Auto-assign public IP 켜기 |
-   | 보안 그룹 | 인바운드 **Custom TCP 8080 → My IP** · 22와 5432는 닫아 둠 |
-   | 스토리지 | 배정받은 크기 · Delete on termination 켜기 |
-   | Advanced details → IAM instance profile | 위에서 확인한 Session Manager용 EC2 역할 |
+   | 네트워크 | 지정 공개 서브넷, 공인 IPv4 자동 할당 켜기 |
+   | 보안 그룹 | 인바운드 8080 → My IP. 22와 5432는 닫아 둡니다. |
+   | 스토리지 | Delete on termination 켜기 |
+   | IAM instance profile | Session Manager용 EC2 역할. 직접 만들면 `AmazonSSMManagedInstanceCore`를 붙입니다. |
 
-   인스턴스에서 Systems Manager·패키지 저장소·GHCR로 HTTPS 연결이 가능해야 합니다. GitHub에서 SSH로 복제하는 경우 GitHub로 나가는 SSH 연결도 필요합니다.
-
-3. 상태 검사가 통과하면 **인스턴스 ID·공인 IPv4·리전**을 기록합니다. **Connect → Session Manager → Connect**로 셸이 열리면 성공입니다. 세션이 열리지 않으면 계정·리전, 인스턴스 프로파일, 서브넷의 외부 통신을 확인합니다. [Session Manager 문제 해결](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html)
+2. 상태 검사 통과 후 **Connect → Session Manager → Connect**로 접속합니다. 인스턴스 ID와 공인 IPv4를 기록합니다.
 
 ## 1. EC2에서 Docker와 PostgreSQL 준비
 
-**GitHub → Settings → Secrets and variables → Actions → Variables**에서 `EC2_DEPLOY_STAGE`가 남아 있다면 삭제하고, 실행 중인 Day 1 배포가 끝났는지 확인합니다. **Day 1 인스턴스를 재사용한다면** 보안 그룹에서 TCP 8080의 출발지를 현재 **My IP**로 확인하고 22·5432 인바운드를 닫습니다. **EC2 Session Manager 셸**에서 `sesac-api`가 설치되어 있으면 `sudo systemctl disable --now sesac-api`로 8080 포트를 비웁니다.
-
-**EC2 Session Manager 셸**에서 Git과 Docker를 설치합니다. Docker 상태가 `active`여야 합니다.
+**EC2 Session Manager 셸**에서 실행합니다. Docker 상태가 `active`인지 확인합니다.
 
 ~~~bash
-sudo dnf install -y git docker
+sudo dnf install -y git docker openssh-clients
 sudo systemctl enable --now docker
 sudo systemctl is-active docker
-amazon-ssm-agent -version
 ~~~
 
-SSM Agent가 3.3.2746.0보다 낮으면 **AWS 콘솔 → Systems Manager → Run Command**에서 내 인스턴스를 대상으로 `AWS-UpdateSSMAgent`를 실행합니다. 성공 후 접속해 버전을 다시 확인합니다. [SSM Agent 업데이트](https://docs.aws.amazon.com/systems-manager/latest/userguide/run-command-tutorial-update-software.html)
+[Day 1 실습 0A](../01-ec2/README.md#0a--ec2에서-직접-빌드하고-실행하기)와 같은 방식으로 SSH 키를 만듭니다. 저장 경로는 **Enter**로 기본값을 선택하고, 이미 키가 있으면 덮어쓰지 않습니다.
 
-EC2에서 **내 Day 2 포크의 `main`**을 준비합니다.
+~~~bash
+ssh-keygen -t ed25519 -C "sesac-day2-ec2"
+cat ~/.ssh/id_ed25519.pub
+~~~
 
-- EC2에 같은 포크를 복제해 뒀다면 그 디렉터리에서 `git remote -v`로 포크 주소를 확인한 뒤 `git switch main`, `git pull --ff-only`를 실행합니다.
-- 새 EC2의 **공개 포크**는 `git clone -b main https://github.com/sesac-ddm-4-web/infra-minji.git "$HOME/sesac-day2"`로 복제합니다. `infra-minji`를 내 포크 이름으로 바꿉니다.
-- 새 EC2의 **비공개 포크**는 읽기 전용 배포 키로 복제합니다. EC2 셸에서 `sudo dnf install -y openssh-clients` 후 아래 명령을 실행합니다. 출력한 공개 키를 **내 포크 → Settings → Deploy keys → Add deploy key**에 등록하고 쓰기 권한은 끈 상태로 둡니다. 최초 접속에서 보이는 호스트 지문은 GitHub 공식 지문과 대조합니다. [배포 키](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys) · [GitHub SSH 지문](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)
+**GitHub → 내 계정 Settings → SSH and GPG keys → New SSH key**에서 제목을 `sesac-day2-ec2`로 입력하고 **Authentication Key**로 공개 키 한 줄을 등록합니다. 이미 등록한 같은 키는 그대로 씁니다.
 
-  ~~~bash
-  install -d -m 700 "$HOME/.ssh"
-  ssh-keygen -t ed25519 -N '' -f "$HOME/.ssh/sesac-day2"
-  cat "$HOME/.ssh/sesac-day2.pub"
-  # 공개 키 등록 뒤 infra-minji를 내 포크 이름으로 바꾸어 실행
-  git clone -b main -c core.sshCommand='ssh -i ~/.ssh/sesac-day2 -o IdentitiesOnly=yes' \
-    git@github.com:sesac-ddm-4-web/infra-minji.git "$HOME/sesac-day2"
-  ~~~
+**같은 EC2 셸**에서 `ssh -T git@github.com`을 실행합니다. 첫 연결의 지문을 [GitHub 공식 지문](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)과 대조합니다. `Hi <내 GitHub 사용자명>!`이 보이면 `OWNER/REPO`를 내 실습 저장소로 바꿔 복제합니다.
 
-새로 복제했다면 `cd "$HOME/sesac-day2"`를 실행합니다. 저장소 루트에 `labs/02-docker/postgres/10-create-app.sh`가 보여야 합니다.
+~~~bash
+git clone -b main git@github.com:OWNER/REPO.git "$HOME/sesac-day2"
+cd "$HOME/sesac-day2"
+~~~
 
-현재 저장소 루트에서 아래를 실행합니다. 이미지 주소의 `infra-minji`도 내 포크 이름의 소문자로 바꿉니다.
+**EC2의 저장소 루트**에서 아래를 실행합니다. 이미지 주소의 `owner/repo`는 내 저장소 주소를 소문자로 적습니다.
 
 ~~~bash
 sudo install -d -m 700 /opt/sesac-day2
 sudo install -m 644 labs/02-docker/postgres/10-create-app.sh /opt/sesac-day2/10-create-app.sh
 sudo install -m 644 labs/01-ec2/postgres/schema.sql /opt/sesac-day2/20-schema.sql
-printf '%s\n' ghcr.io/sesac-ddm-4-web/infra-minji | sudo tee /opt/sesac-day2/image-repository
+printf '%s\n' ghcr.io/owner/repo | sudo tee /opt/sesac-day2/image-repository
 sudo touch /opt/sesac-day2/db.env /opt/sesac-day2/app.env
 sudo chmod 600 /opt/sesac-day2/db.env /opt/sesac-day2/app.env
 ~~~
@@ -89,9 +80,9 @@ sudo docker exec sesac-day2-db sh -c \
 
 ## 2. GHCR에 첫 이미지 게시
 
-1. 내 포크의 **Settings → Secrets and variables → Actions → Variables**에 `DAY2_DEPLOY_ENABLED=true`를 등록합니다. 4A는 Dockerfile이 기본값입니다. `DAY2_BUILDER`에 이전 실습의 `jib` 값이 있다면 `dockerfile`로 바꿉니다.
+1. 내 실습 저장소의 **Settings → Secrets and variables → Actions → Variables**에 `DAY2_DEPLOY_ENABLED=true`를 등록합니다. Day 1의 `EC2_DEPLOY_STAGE`가 남아 있다면 삭제합니다. 4A에서는 `DAY2_BUILDER`를 비워 두거나 `dockerfile`을 사용합니다.
 2. **Actions → 02 · Docker lab CI/CD → Run workflow → main**으로 첫 이미지를 게시합니다. `DAY2_SSM_DOC`는 다음 단계에서 등록합니다. 이번 실행에서는 `publish`의 성공을 확인합니다.
-3. [조직의 Packages 탭](https://github.com/orgs/sesac-ddm-4-web/packages)에서 내 포크 이름과 같은 패키지를 선택합니다. 패키지 관리자 권한으로 **Package settings → Danger Zone → Change visibility → Public**을 선택합니다. 공개하면 누구나 이미지를 받을 수 있고, 다시 Private으로 바꿀 수 없습니다. [GitHub 패키지 공개 설정](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization)
+3. [조직의 Packages 탭](https://github.com/orgs/sesac-ddm-4-web/packages)에서 내 실습 저장소 이름과 같은 패키지를 선택합니다. 패키지 관리자 권한으로 **Package settings → Danger Zone → Change visibility → Public**을 선택합니다. 공개하면 누구나 이미지를 받을 수 있고, 다시 Private으로 바꿀 수 없습니다. [GitHub 패키지 공개 설정](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization)
 
 ## 3. Run Command와 GitHub Actions 연결
 
@@ -106,7 +97,7 @@ sudo docker exec sesac-day2-db sh -c \
    | `<INSTANCE_ID>` | Day 2에 사용할 인스턴스 ID |
    | `<SSM_DOC>` | 방금 만든 Day 2 Command 문서 이름 |
 
-3. 위에서 권한을 설정한 사용자의 실습 키가 유효하면 재사용합니다. Day 1 때 키를 삭제했다면 **IAM → 해당 사용자 → Security credentials → Create access key → Application running outside AWS**에서 발급합니다. **GitHub → 내 포크 → Settings → Environments**에서 워크플로가 참조하는 `day1-ec2` 환경을 만들거나 다시 열고, **Deployment branches and tags**에 `main`을 허용합니다. 키를 환경 비밀에 등록한 뒤 아래 변수를 입력합니다. `DAY2_SSM_DOC`는 마지막에 저장합니다.
+3. 위에서 권한을 설정한 사용자의 실습 키가 유효하면 재사용합니다. Day 1 때 키를 삭제했다면 **IAM → 해당 사용자 → Security credentials → Create access key → Application running outside AWS**에서 발급합니다. **GitHub → 내 실습 저장소 → Settings → Environments**에서 워크플로가 참조하는 `day1-ec2` 환경을 만들거나 다시 열고, **Deployment branches and tags**에 `main`을 허용합니다. 키를 환경 비밀에 등록한 뒤 아래 변수를 입력합니다. `DAY2_SSM_DOC`는 마지막에 저장합니다.
 
    | 등록 위치 | 이름과 값 |
    |---|---|
@@ -122,9 +113,12 @@ sudo docker exec sesac-day2-db sh -c \
 
 | 증상 | 확인 |
 |---|---|
+| GitHub SSH에서 `Permission denied (publickey)` | EC2의 `~/.ssh/id_ed25519.pub`를 내 GitHub 계정에 등록했는지 확인합니다. 이전 안내로 이미 복제한 경우 저장소에서 `git config --local --get core.sshCommand`를 확인하고, `~/.ssh/sesac-day2`를 지정한 설정이면 `git config --local --unset core.sshCommand`를 실행합니다. |
+| Run Command에서 `ENV_VAR` 파라미터를 읽지 못함 | EC2 셸의 `amazon-ssm-agent -version`이 3.3.2746.0 미만이면 AWS 콘솔의 Run Command에서 [AWS-UpdateSSMAgent](https://docs.aws.amazon.com/systems-manager/latest/userguide/run-command-tutorial-update-software.html)를 실행합니다. |
 | Actions의 `deploy`가 건너뛰어짐 | `publish` 성공 여부와 `DAY2_SSM_DOC` 확인 |
 | Run Command가 `AccessDenied`로 실패 | IAM 정책의 Day 2 문서 ARN과 인스턴스 ARN 확인 |
 | EC2에서 이미지 pull이 실패 | GHCR 패키지 공개 여부, `/opt/sesac-day2/image-repository`의 주소, EC2의 HTTPS 송신 확인 |
+| 8080 포트를 이미 사용 중 | 같은 EC2에서 Day 1의 `sesac-api`가 실행 중이면 Session Manager 셸에서 `sudo systemctl disable --now sesac-api`를 실행합니다. |
 | 앱 접속이 안 됨 | EC2에서 `sudo docker ps`, `sudo docker logs sesac-day2-app`, `curl -fsS http://127.0.0.1:8080/version` 실행. EC2 내부에서 응답하면 보안 그룹의 8080과 현재 내 IP를 확인 |
 
 [실습 종료 · 내가 만든 리소스 정리하기](README.md#실습-종료--내가-만든-리소스-정리하기)
