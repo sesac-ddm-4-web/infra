@@ -52,15 +52,13 @@ jobs:
               docker build --platform linux/amd64 -f labs/02-docker/Dockerfile \
                 --build-arg "APP_REVISION=$GITHUB_SHA" \
                 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-                -t "$image" -t "$repo:day2" -t "$repo:dockerfile" .
+                -t "$image" .
               docker push "$image"
-              docker push "$repo:dockerfile"
-              docker push "$repo:day2"
               ;;
             jib)
               cd backend
               ./gradlew --no-daemon "-PappRevision=$GITHUB_SHA" -PjibArch=amd64 \
-                "-Djib.to.image=$image" -Djib.to.tags=day2,jib \
+                "-Djib.to.image=$image" \
                 "-Djib.container.labels=org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
                 test jib
               ;;
@@ -95,14 +93,25 @@ jobs:
             --query Command.CommandId --output text)
           echo "SSM CommandId: $command_id"
           args=(--command-id "$command_id" --instance-id "$INSTANCE_ID")
-          for _ in 1 2 3; do
-            aws ssm wait command-executed "${args[@]}" || true
-            status=$(aws ssm get-command-invocation "${args[@]}" --query Status --output text)
-            case "$status" in
-              Pending|InProgress|Delayed) ;;
-              *) break ;;
-            esac
+          deadline=$((SECONDS + 270))
+          while (( SECONDS < deadline )); do
+            if result=$(aws ssm get-command-invocation "${args[@]}" \
+                --query '{Status:Status,Details:StatusDetails,Output:StandardOutputContent,Error:StandardErrorContent}' \
+                --output json 2>&1); then
+              status=$(jq -r '.Status' <<< "$result")
+              case "$status" in
+                Pending|InProgress|Delayed|Cancelling) ;;
+                *)
+                  printf '%s\n' "$result"
+                  test "$status" = Success
+                  exit
+                  ;;
+              esac
+            elif [[ "$result" != *'(InvocationDoesNotExist)'* ]]; then
+              printf '%s\n' "$result" >&2
+              exit 1
+            fi
+            sleep 5
           done
-          aws ssm get-command-invocation "${args[@]}" \
-            --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}' --output json
-          test "$status" = Success
+          echo "::error::SSM command $command_id did not finish within 270 seconds."
+          exit 1

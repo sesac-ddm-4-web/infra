@@ -20,10 +20,6 @@ mainSteps:
           flock -w 5 9
 
           image=${SSM_Image:?Update SSM Agent to enable ENV_VAR parameters}
-          if [[ "${image%:*}" != "$(cat image-repository)" ]]; then
-            echo 'The image repository does not match this EC2 setup.' >&2
-            exit 1
-          fi
           test -s app.env
           test "$(docker inspect --format '{{.State.Running}}' sesac-day2-db)" = true
           docker pull "$image"

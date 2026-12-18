@@ -43,13 +43,12 @@ git clone -b main git@github.com:OWNER/REPO.git "$HOME/sesac-day2"
 cd "$HOME/sesac-day2"
 ~~~
 
-**EC2의 저장소 루트**에서 아래를 실행합니다. 아래 이미지 주소에서 `docker-user`를 내 Docker Hub 사용자명으로 바꿉니다.
+**EC2의 저장소 루트**에서 PostgreSQL 초기화 파일과 환경 파일을 준비합니다.
 
 ~~~bash
 sudo install -d -m 700 /opt/sesac-day2
 sudo install -m 644 labs/02-docker/postgres/10-create-app.sh /opt/sesac-day2/10-create-app.sh
 sudo install -m 644 labs/01-ec2/postgres/schema.sql /opt/sesac-day2/20-schema.sql
-printf '%s\n' docker.io/docker-user/sesac-day2 | sudo tee /opt/sesac-day2/image-repository
 sudo touch /opt/sesac-day2/db.env /opt/sesac-day2/app.env
 sudo chmod 600 /opt/sesac-day2/db.env /opt/sesac-day2/app.env
 ~~~
@@ -121,15 +120,8 @@ sudo docker exec sesac-day2-db sh -c \
 ## 기존 EC2를 Docker Hub로 전환
 
 1. GitHub에서 `DAY2_SSM_DOC`의 기존 값을 메모하고 변수를 잠시 삭제합니다. 위 [2단계](#2-docker-hub에-첫-이미지-게시)에 따라 Docker Hub 저장소와 인증을 설정하고 첫 게시까지 확인합니다.
-2. **EC2 Session Manager 셸**에서 `docker-user`를 내 Docker Hub 사용자명으로 바꾸고 아래를 실행합니다.
-
-   ~~~bash
-   printf '%s\n' docker.io/docker-user/sesac-day2 | sudo tee /opt/sesac-day2/image-repository
-   sudo docker pull docker.io/docker-user/sesac-day2:day2
-   ~~~
-
-3. **AWS 콘솔 → Systems Manager → Documents**에서 기존 Day 2 문서를 열고, 최신 [deploy-ec2.yml](deploy-ec2.yml) 내용으로 새 버전을 저장합니다. **Versions**에서 그 버전을 **Default version**으로 지정합니다. [SSM 문서 버전](https://docs.aws.amazon.com/systems-manager/latest/userguide/documents.html)
-4. GitHub의 `DAY2_SSM_DOC`에 기존 문서 이름을 다시 등록합니다. 앱을 변경해 `main`에 푸시한 뒤 `publish`·`deploy` 성공과 EC2의 `/version`을 확인합니다.
+2. **AWS 콘솔 → Systems Manager → Documents**에서 기존 Day 2 문서를 열고, 최신 [deploy-ec2.yml](deploy-ec2.yml) 내용으로 새 버전을 저장합니다. **Versions**에서 그 버전을 **Default version**으로 지정합니다. [SSM 문서 버전](https://docs.aws.amazon.com/systems-manager/latest/userguide/documents.html)
+3. GitHub의 `DAY2_SSM_DOC`에 기존 문서 이름을 다시 등록합니다. 앱을 변경해 `main`에 푸시한 뒤 `publish`·`deploy` 성공과 EC2의 `/version`을 확인합니다.
 
 ## 문제 해결
 
@@ -140,7 +132,7 @@ sudo docker exec sesac-day2-db sh -c \
 | Docker Hub 게시 실패 | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, 대상 저장소 이름, 토큰의 쓰기 권한을 확인합니다. |
 | Actions의 `deploy`가 건너뛰어짐 | `publish` 성공 여부와 `DAY2_SSM_DOC` 확인 |
 | Run Command가 `AccessDenied`로 실패 | IAM 정책의 Day 2 문서 ARN과 인스턴스 ARN 확인 |
-| EC2에서 이미지 pull이 실패 | Docker Hub 저장소가 Public인지, `/opt/sesac-day2/image-repository`의 주소, EC2의 HTTPS 송신 확인 |
+| EC2에서 이미지 pull이 실패 | Actions의 이미지 주소, Docker Hub 저장소의 Public 설정, EC2의 HTTPS 송신 확인 |
 | 8080 포트를 이미 사용 중 | 같은 EC2에서 Day 1의 `sesac-api`가 실행 중이면 Session Manager 셸에서 `sudo systemctl disable --now sesac-api`를 실행합니다. |
 | 앱 접속이 안 됨 | EC2에서 `sudo docker ps`, `sudo docker logs sesac-day2-app`, `curl -fsS http://127.0.0.1:8080/version` 실행. EC2 내부에서 응답하면 보안 그룹의 8080과 현재 내 IP를 확인 |
 
