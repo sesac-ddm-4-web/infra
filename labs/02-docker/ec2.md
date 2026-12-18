@@ -75,7 +75,7 @@ sudo docker exec sesac-day2-db sh -c \
 
 [4A로 돌아가 배포 실행](README.md#4a-dockerfile로-ec2-자동배포)
 
-## 확인과 정리
+## 문제 해결
 
 | 증상 | 확인 |
 |---|---|
@@ -84,4 +84,4 @@ sudo docker exec sesac-day2-db sh -c \
 | EC2에서 이미지 pull이 실패 | GHCR 패키지 공개 여부, `/opt/sesac-day2/image-repository`의 주소, EC2의 HTTPS 송신 확인 |
 | 앱 접속이 안 됨 | EC2에서 `sudo docker ps`, `sudo docker logs sesac-day2-app`, `curl -fsS http://127.0.0.1:8080/version` 실행. EC2 내부에서 응답하면 보안 그룹의 8080과 현재 내 IP를 확인 |
 
-실습을 끝낼 때 `DAY2_DEPLOY_ENABLED`를 삭제하고 실행 중인 Actions가 끝난 뒤 EC2에서 `sudo docker stop sesac-day2-app sesac-day2-db`를 실행합니다. 중지한 컨테이너는 `sudo docker start sesac-day2-db sesac-day2-app`으로 다시 시작할 수 있습니다. 데이터까지 지울 때만 컨테이너를 삭제한 뒤 `sudo docker volume rm sesac-day2-db`를 실행합니다.
+[실습 종료 · 내가 만든 리소스 정리하기](README.md#실습-종료--내가-만든-리소스-정리하기)

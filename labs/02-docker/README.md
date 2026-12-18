@@ -116,7 +116,7 @@ compose=(docker compose -p sesac-day2 --env-file labs/02-docker/.env -f labs/02-
 "${compose[@]}" up -d --wait
 ~~~
 
-실습을 마치면 `"${compose[@]}" down`으로 컨테이너를 내립니다. 데이터를 지울 때만 Compose의 `down -v`와 1의 `docker volume rm sesac-day2-db`를 사용합니다.
+3에서 실습을 마친다면 [실습 종료 절차](#실습-종료--내가-만든-리소스-정리하기)에서 로컬 리소스를 정리합니다.
 
 ### 4A. Dockerfile로 EC2 자동배포
 
@@ -132,4 +132,20 @@ compose=(docker compose -p sesac-day2 --env-file labs/02-docker/.env -f labs/02-
 2. 인사말을 한 번 더 바꿔 내 `main`에 반영합니다. 코드 변경 없이 같은 커밋으로 비교하려면 **Run workflow → main**을 실행합니다. Actions의 `Publish the tested image to GHCR` 로그에 `using jib`가 나오고 `deploy`가 성공하는지 확인합니다.
 3. EC2 화면에서 인사말과 4A에서 저장한 메시지를 다시 확인합니다. EC2의 앱을 교체하는 과정은 4A와 같고, GHCR에 올릴 이미지를 만드는 도구가 Jib로 바뀝니다.
 
-EC2 쪽 확인과 실습 정리는 [EC2 안내](ec2.md#확인과-정리)를 따릅니다. PR에서는 [검증 워크플로](../../.github/workflows/verify-docker-lab.yml)가 Dockerfile·Jib와 PostgreSQL 데이터 보존을 확인합니다.
+배포가 실패하면 [EC2 문제 해결](ec2.md#문제-해결)을 참고합니다. PR에서는 [검증 워크플로](../../.github/workflows/verify-docker-lab.yml)가 Dockerfile·Jib와 PostgreSQL 데이터 보존을 확인합니다.
+
+### 실습 종료 · 내가 만든 리소스 정리하기
+
+1. **GitHub**에서 `DAY2_DEPLOY_ENABLED`를 삭제해 자동배포를 끕니다. **Actions**에서 진행 중인 실행이 끝난 것을 확인한 뒤 `DAY2_BUILDER`와 `DAY2_SSM_DOC`를 등록했다면 삭제합니다.
+2. **로컬 Docker**에서 진행한 단계에 맞춰 정리합니다. 로그를 보고 있다면 먼저 **Ctrl+C**를 누릅니다.
+
+   - **3을 진행했다면** 저장소 루트에서 `docker compose -p sesac-day2 --env-file labs/02-docker/.env -f labs/02-docker/compose.yml down`을 실행합니다. Compose DB의 메시지까지 지우려면 `down -v`를 사용합니다.
+   - **1 또는 2에서 멈췄다면** `docker ps -a`에서 남아 있는 `sesac-app`, `sesac-db` 컨테이너를 확인해 `docker rm -f <컨테이너 이름>`으로 삭제한 뒤, `docker network rm sesac-day2`를 실행합니다.
+   - **1의 DB 데이터까지 지우려면** `docker volume rm sesac-day2-db`를 실행합니다. 3에서 만든 Compose 볼륨과 별개입니다.
+
+3. **4A·4B를 진행했다면** EC2와 AWS 배포 설정을 정리합니다.
+
+   - **EC2를 계속 쓸 때** 내 인스턴스의 Session Manager 셸에서 `sudo docker stop sesac-day2-app sesac-day2-db`로 실행 중인 컨테이너를 멈춥니다. 다시 실습할 때는 `sudo docker start sesac-day2-db sesac-day2-app`을 실행합니다. EC2의 메시지까지 지우려면 앱·DB 컨테이너를 삭제한 뒤 `sudo docker volume rm sesac-day2-db`를 실행합니다.
+   - **EC2 사용을 마칠 때** 직접 만든 인스턴스의 ID를 대조한 뒤 AWS 콘솔에서 종료합니다. 상태가 `Terminated`로 바뀌면 남은 실습용 EBS 볼륨과 보안 그룹도 확인합니다. 강사가 배정한 리소스는 강사 안내에 따라 반납합니다.
+   - **SSM·IAM**에서 직접 만든 Day 2 Run Command 문서를 삭제하고, Day 1 IAM 정책에 추가한 해당 문서의 ARN을 제거합니다. `day1-ec2` 환경과 AWS 액세스 키까지 더 이상 쓸 일이 없다면 [Day 1 정리 절차](../01-ec2/README.md#실습-종료--내가-만든-리소스-정리하기)에 따라 정리합니다.
+   - **GHCR**에서 내 포크 이름과 같은 패키지를 확인합니다. 다른 실습이나 배포에서 이미지를 사용하지 않으면 그 패키지를 삭제합니다.
