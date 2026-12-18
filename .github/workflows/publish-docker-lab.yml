@@ -1,4 +1,4 @@
-name: "02 · Publish Docker lab image"
+name: "02 · Docker lab CI/CD"
 
 on:
   push:
@@ -16,14 +16,16 @@ permissions:
   packages: write
 
 concurrency:
-  group: day2-ghcr-release
-  cancel-in-progress: true
+  group: day2-ec2-release
+  cancel-in-progress: false
 
 jobs:
   publish:
     if: ${{ github.ref == 'refs/heads/main' && vars.DAY2_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
     env:
       BUILDER: ${{ vars.DAY2_BUILDER || 'dockerfile' }}
     steps:
@@ -36,27 +38,69 @@ jobs:
           distribution: temurin
           java-version: "21"
       - name: Publish the tested image to GHCR
+        id: publish
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          image="$repo:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           case "$BUILDER" in
             dockerfile)
               docker build --platform linux/amd64 -f labs/02-docker/Dockerfile \
                 --build-arg "APP_REVISION=$GITHUB_SHA" \
                 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-                -t "$repo:day2" -t "$repo:dockerfile" .
+                -t "$image" -t "$repo:day2" -t "$repo:dockerfile" .
+              docker push "$image"
               docker push "$repo:dockerfile"
               docker push "$repo:day2"
               ;;
             jib)
               cd backend
               ./gradlew --no-daemon "-PappRevision=$GITHUB_SHA" -PjibArch=amd64 \
-                "-Djib.to.image=$repo:day2" -Djib.to.tags=jib \
+                "-Djib.to.image=$image" -Djib.to.tags=day2,jib \
                 "-Djib.container.labels=org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
                 test jib
               ;;
             *) echo 'DAY2_BUILDER must be dockerfile or jib.' >&2; exit 2 ;;
           esac
-          printf 'Published %s:day2 using %s at %s\n' "$repo" "$BUILDER" "$GITHUB_SHA"
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+          printf 'Published %s using %s\n' "$image" "$BUILDER"
+          printf 'Pull image with:\n\n    docker pull %s\n' "$image" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: publish
+    if: ${{ vars.DAY2_SSM_DOC != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: day1-ec2
+    permissions: {}
+    steps:
+      - name: Authenticate to AWS for Run Command
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy the published image on EC2
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          DAY2_SSM_DOC: ${{ vars.DAY2_SSM_DOC }}
+        run: |
+          command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" \
+            --document-name "$DAY2_SSM_DOC" --timeout-seconds 60 --parameters "Image=$IMAGE" \
+            --query Command.CommandId --output text)
+          echo "SSM CommandId: $command_id"
+          args=(--command-id "$command_id" --instance-id "$INSTANCE_ID")
+          for _ in 1 2 3; do
+            aws ssm wait command-executed "${args[@]}" || true
+            status=$(aws ssm get-command-invocation "${args[@]}" --query Status --output text)
+            case "$status" in
+              Pending|InProgress|Delayed) ;;
+              *) break ;;
+            esac
+          done
+          aws ssm get-command-invocation "${args[@]}" \
+            --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}' --output json
+          test "$status" = Success
