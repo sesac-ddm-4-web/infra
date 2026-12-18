@@ -14,68 +14,85 @@
 | 실습 리소스 정리·회고 | 60분 |
 | 휴식·개별 실습 대기 여유 | 105분 |
 
-### 시작 전 점검과 설정값 기록
+### 시작 전 점검
 
-- 같은 AWS 계정과 리전에서 콘솔을 사용합니다. VPC·EC2·ECS·ECR·RDS를 만들고 IAM 역할을 연결할 수 있는지 확인합니다. 앱 Secret은 ARN을 기록하고 값은 Secrets Manager에 보관합니다.
-- 로컬 Bash, Python 3, Terraform 1.12를 확인합니다. 2B의 사설 RDS 초기화 전에 AWS CLI, Session Manager 플러그인, `psql`을 준비합니다.
-
-| 항목 | 내가 기록할 값 |
-|---|---|
-| 로그인 | 계정 ID(`LAB_ACCOUNT_ID`), 리전(`AWS_REGION`), 브라우저 접속용 내 공인 IPv4 |
-| ECR·ECS | 내 `ECR_REPOSITORY` 이름, `ECS_CLUSTER`, Service 이름 `EC2_SERVICE`·`FARGATE_SERVICE`, `LOG_GROUP` |
-| 앱 실행 | 공용으로 쓰는 사설 서브넷 ID 두 개(`APP_SUBNET_IDS`, 공백 없이 쉼표로 구분), 앱 Task 보안 그룹 `APP_TASK_SG`, `TASK_EXECUTION_ROLE_ARN` |
-| 로드 밸런서 | `ALB_DNS`(포트 없는 DNS), `EC2_TARGET_GROUP_ARN`, `FARGATE_TARGET_GROUP_ARN` |
-| DB EC2 | `VPC_CIDR`, DB EC2 보안 그룹, EC2 인스턴스 프로파일, 인스턴스 유형·스토리지 |
-| 사설 RDS | 2B에서 만든 DB의 `RDS_ENDPOINT`(포트 없는 DNS), 개인 앱 `DB_SECRET_ARN` |
-| GitHub Actions | 내 실습 저장소 주소, 3회차 배포 전용 IAM 액세스 키(실습 1에서 등록) |
+- AWS 콘솔 오른쪽 위에서 실습 계정과 리전을 확인합니다. 예시는 **서울(ap-northeast-2)**입니다. 아래에서 만드는 VPC, EC2, ALB, ECS, CloudWatch, Secrets Manager, RDS는 같은 리전에서 작업합니다.
+- 로컬 PC에서 Git, Bash, Python 3를 준비합니다. 실습 2B의 사설 RDS 초기화에 AWS CLI, Session Manager 플러그인, `psql`을 사용합니다. Terraform 1.12는 실습 4에서 사용합니다.
 
 ### 1. VPC, ALB, ECS 구성
 
-| 대상 | 개인 계정의 수동 실습 예 | 경로·설정 |
-|---|---|---|
-| VPC | 10.60.0.0/16 | DNS resolution과 hostnames 활성화 |
-| 공개 서브넷 두 개 | 10.60.0.0/24, 10.60.1.0/24 | 다른 AZ, 기본 경로 인터넷 게이트웨이. ALB와 NAT 배치 |
-| 사설 서브넷 두 개 | 10.60.16.0/24, 10.60.17.0/24 | 공개 서브넷과 같은 두 AZ에 하나씩. ECS 호스트·Task, PostgreSQL EC2, RDS에서 함께 사용. 기본 경로 NAT, 공인 IP 없음 |
+여기까지 끝나면 ECS가 앱을 실행할 EC2 호스트가 준비됩니다. 이후 [실습 1](README.md#1-내-ecr에-이미지를-올리고-ecs-on-ec2에-배포)에서 이미지를 올리고 앱을 배포합니다.
 
-가용 영역(AZ) 두 곳에 공개·사설 서브넷을 하나씩 만들어 **총 4개**를 사용합니다. ALB에는 공개 서브넷 두 개를 연결하고, 2B의 RDS 서브넷 그룹에는 사설 서브넷 두 개를 등록합니다. RDS는 이 그룹에서 한 AZ를 골라 실행하는 Single-AZ로 설정합니다.
+#### VPC와 서브넷 만들기
 
-| 보안 그룹 | 인바운드 | 아웃바운드 |
-|---|---|---|
-| ALB | 현재 내 공인 IPv4의 CIDR에서 TCP 80·8080 | Task SG로 TCP 8080 |
-| ECS Task | ALB SG에서 TCP 8080 | DB와 AWS 이미지·비밀·로그 서비스 접근 |
-| ECS EC2 | 없음 | ECS 에이전트·ECR·SSM 통신 |
-| DB EC2 | **Task SG에서만 TCP 5432** | NAT로 패키지 설치, AWS Secrets Manager, SSM |
-| RDS | **Task SG에서만 TCP 5432**. 초기화 때만 ECS 호스트 SG에서 5432를 임시 허용 | 사설 DB 연결 |
+VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 공개·사설 서브넷을 하나씩 만듭니다. ALB는 공개 서브넷 두 곳에 연결하고, ECS와 데이터베이스는 사설 서브넷을 공유합니다.
 
-사설 실습 자원은 간단히 IPv4 송신을 허용하고 NAT를 통해 외부 서비스로 나갑니다. SSH 포트는 열지 않고 SSM으로 관리합니다. NAT 하나와 DB EC2 한 대를 쓰는 단기 실습이며 고가용성 설계가 아닙니다. ALB는 참가자 출발지로 제한합니다. 예시 HTTP와 DB에는 실제 개인정보를 입력하지 않습니다.
+1. **VPC → Your VPCs → Create VPC**에서 **Resources to create → VPC and more**를 선택합니다.
+2. 아래 값을 넣습니다. **Customize subnets CIDR blocks**를 펼치면 서브넷의 IPv4 범위를 지정할 수 있습니다.
 
-1. **VPC 콘솔**에서 위 VPC와 서브넷 4개를 만듭니다. 인터넷 게이트웨이를 VPC에 연결하고, 공개 라우팅 테이블의 `0.0.0.0/0`을 인터넷 게이트웨이로 보냅니다. 공개 서브넷 한 곳에 NAT 게이트웨이를 만들고, 두 사설 서브넷의 `0.0.0.0/0`은 이 NAT로 보냅니다. 위 표대로 보안 그룹을 만듭니다.
-2. **EC2 → Target Groups**에서 유형 **IP**, HTTP 8080, 헬스 체크 `/health`, 정상 코드 200인 그룹을 두 개 만듭니다. 두 공개 서브넷에 internet-facing ALB를 만들고, HTTP 80 리스너는 EC2용 그룹, HTTP 8080 리스너는 Fargate용 그룹에 연결합니다. 대상 Task는 Service가 등록합니다.
-3. **Secrets Manager**에서 앱 비밀번호를 담은 평문 문자열 Secret을 만듭니다. 예를 들어 `openssl rand -hex 24`로 만든 값을 JSON 객체로 감싸지 않고 저장합니다. 기본 AWS 관리형 키를 선택하고 ARN을 `DB_SECRET_ARN`으로 기록합니다.
-4. **CloudWatch Logs**에서 실습 로그 그룹을 만들고 이름을 기록합니다. 보존 기간 예시는 7일입니다. **IAM → Roles**에서 아래 EC2 역할과 [Task Execution Role](#task-execution-role-만들기)을 만듭니다.
+   | 화면 항목 | 입력 |
+   |---|---|
+   | Name tag auto-generation | `sesac-d3` |
+   | IPv4 CIDR block | `10.60.0.0/16` |
+   | Number of Availability Zones | 2 |
+   | Number of public subnets | 2. 예시 범위 `10.60.0.0/24`, `10.60.1.0/24` |
+   | Number of private subnets | 2. 예시 범위 `10.60.16.0/24`, `10.60.17.0/24` |
+   | NAT gateways | **In 1 AZ**. 유형 선택이 보이면 **Zonal** |
+   | VPC endpoints | **None** |
+   | DNS options | **Enable DNS hostnames**, **Enable DNS resolution** 모두 켜기 |
 
-~~~text
-ECS EC2 프로파일 (ec2.amazonaws.com)
-  service-role/AmazonEC2ContainerServiceforEC2Role
-  AmazonSSMManagedInstanceCore
+3. **Preview**에서 공개 2개, 사설 2개, NAT 게이트웨이 1개를 확인하고 **Create VPC**를 누릅니다. NAT는 사설 서브넷의 리소스가 ECR이나 패키지 저장소에 접속하는 데 사용합니다.
+4. 생성 후 **Your VPCs → 내 VPC → Resource map**을 엽니다. 공개 서브넷 두 개는 인터넷 게이트웨이로, 사설 서브넷 두 개는 같은 NAT로 이어지는지 확인합니다. **NAT gateways** 목록에서 실습용 NAT가 `Available`이면 완료입니다. [AWS VPC 생성 안내](https://docs.aws.amazon.com/vpc/latest/userguide/create-vpc.html)
 
-DB EC2 프로파일 (ec2.amazonaws.com)
-  AmazonSSMManagedInstanceCore
-  secretsmanager:GetSecretValue — 개인 앱 Secret ARN 하나
-~~~
+#### 보안 그룹 만들기
 
-5. **ECS → Clusters**에서 클러스터를 만듭니다. **EC2 → Launch instances**에서 Amazon ECS 최적화 Amazon Linux 2023 x86_64 AMI, 예시 유형 `t3.medium`, 사설 서브넷 두 개 중 하나, ECS EC2 보안 그룹과 ECS EC2 인스턴스 프로파일을 선택합니다. 공인 IP를 끄고 **Advanced details → User data**에 아래를 넣습니다. 클러스터 이름은 내 값으로 바꿉니다.
+보안 그룹(SG)은 리소스의 접속을 허용하는 방화벽입니다. **VPC → Security groups → Create security group**에서 아래 순서로 하나씩 만듭니다. 각 그룹에 이름과 설명을 넣고 **VPC**에서 방금 만든 VPC를 선택하세요.
 
-~~~bash
-#!/usr/bin/env bash
-cat > /etc/ecs/ecs.config <<'ECS_CONFIG'
-ECS_CLUSTER=REPLACE_WITH_YOUR_CLUSTER
-ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE=true
-ECS_AWSVPC_BLOCK_IMDS=true
-ECS_CONFIG
-~~~
+| 이름 예시 | 인바운드 규칙 |
+|---|---|
+| `sesac-d3-alb` | **HTTP 80**과 **Custom TCP 8080** 두 줄. 각각 **Source → My IP** |
+| `sesac-d3-task` | **Custom TCP 8080**, **Source → Custom**에서 `sesac-d3-alb` 보안 그룹 선택 |
+| `sesac-d3-ecs-host` | 규칙 추가 없이 생성 |
+| `sesac-d3-db-ec2` | **PostgreSQL 5432**, 출발지는 `sesac-d3-task` 보안 그룹 |
+| `sesac-d3-rds` | **PostgreSQL 5432**, 출발지는 `sesac-d3-task` 보안 그룹 |
 
-ECS Cluster의 **Infrastructure**에서 호스트가 ACTIVE인지 확인합니다. 앱 서브넷, EC2가 놓인 AZ와 ENI 여유가 맞지 않으면 ECS Service 이벤트를 확인합니다. [Task 네트워크](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-networking-awsvpc.html), [ECS AMI](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/retrieve-ecs-optimized_AMI.html)
+1. 처음 생성할 때 아웃바운드는 기본값으로 둡니다. 다섯 그룹을 만든 뒤 `sesac-d3-alb`를 열어 **Outbound rules → Edit outbound rules**를 누릅니다.
+2. ALB의 기존 아웃바운드 규칙을 지우고 **Custom TCP 8080**, **Destination → Custom → `sesac-d3-task` 보안 그룹**을 추가해 저장합니다.
+3. **Inbound rules**에서 Task의 8080은 ALB 그룹, 두 DB의 5432는 Task 그룹에서 허용되는지 확인합니다. SSH 접속은 Session Manager를 사용합니다. [AWS 보안 그룹 생성 안내](https://docs.aws.amazon.com/vpc/latest/userguide/creating-security-groups.html)
+
+#### 대상 그룹과 ALB 만들기
+
+대상 그룹은 ALB가 요청을 전달할 앱의 목록입니다. 실습 1의 ECS on EC2와 실습 3의 Fargate를 같은 ALB에서 비교할 수 있도록 앱별로 하나씩 만듭니다.
+
+1. **EC2 → Load Balancing → Target Groups → Create target group**을 엽니다. 대상 유형은 **IP addresses**, 이름은 `sesac-d3-ec2`로 정합니다. **Protocol HTTP**, **Port 8080**, **IP address type IPv4**, **VPC는 내 실습 VPC**를 선택합니다.
+2. **Health checks**는 **HTTP**, 경로는 `/health`, 정상 코드는 `200`입니다. **Next → Register targets**에서는 대상을 추가하지 않고 **Create target group**을 누릅니다. 나중에 ECS Service가 Task의 IP를 등록합니다.
+3. 같은 설정으로 이름만 `sesac-d3-fargate`로 바꿔 대상 그룹을 하나 더 만듭니다.
+4. **EC2 → Load Balancers → Create load balancer → Application Load Balancer → Create**를 엽니다. 이름은 `sesac-d3-alb`, **Scheme → Internet-facing**, **IP address type → IPv4**를 선택합니다.
+5. **Network mapping**에서 내 실습 VPC와 각 AZ의 **공개 서브넷**을 하나씩 선택합니다. **Security groups**에는 `sesac-d3-alb`를 선택하고, 미리 선택된 기본 그룹이 있다면 선택을 해제합니다.
+6. **Listeners and routing**에서 **HTTP 80 → Forward to `sesac-d3-ec2`**를 설정합니다. **Add listener**로 **HTTP 8080 → Forward to `sesac-d3-fargate`**를 추가합니다. 이어 **Create load balancer**를 누릅니다.
+7. ALB 상태가 `Active`이고 **Listeners and rules**에 두 리스너가 보이면 완료입니다. 대상 그룹은 앱을 배포하면 대상이 채워집니다. [대상 그룹 생성](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/create-target-group.html), [ALB 생성](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/create-application-load-balancer.html)
+
+#### 앱 DB 비밀번호 저장하기
+
+1. **Secrets Manager → 새 보안 암호 저장(Store a new secret)**에서 **다른 유형의 보안 암호(Other type of secret)**를 선택합니다.
+2. 같은 화면 아래의 **일반 텍스트(Plaintext)** 탭에 비밀번호만 넣습니다. 로컬 터미널에서 아래 명령으로 실습 비밀번호를 생성할 수 있습니다.
+
+   ~~~bash
+   openssl rand -hex 24
+   ~~~
+
+3. **Encryption key**는 `aws/secretsmanager`를 선택합니다. **Next**를 누르고 이름을 `sesac-d3-app-db`처럼 정합니다. 자동 교체는 끈 상태에서 **Next → Store**를 누릅니다. Secrets Manager 목록에 만든 이름이 보이면 완료입니다. [AWS 보안 암호 생성 안내](https://docs.aws.amazon.com/ko_kr/secretsmanager/latest/userguide/create_secret.html)
+
+#### CloudWatch 로그 그룹 만들기
+
+1. **CloudWatch → 로그 관리(Log Management)**에서 **로그 그룹** 목록을 열고 **로그 그룹 생성(Create log group)**을 누릅니다. 생성 버튼이 안 보이면 **작업(Actions)** 메뉴를 엽니다.
+2. 이름은 `/sesac/day3/app`처럼 정하고 보존 기간은 **7일**을 선택합니다. **생성**을 누른 뒤 목록에 만든 이름이 보이면 완료입니다. [AWS 로그 그룹 생성 안내](https://docs.aws.amazon.com/ko_kr/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html)
+
+#### ECS 호스트용 IAM 역할 만들기
+
+1. **IAM → Roles → Create role**을 엽니다. **Trusted entity type → AWS service**, **Service or use case → EC2**, **Use case → EC2**를 선택하고 **Next**를 누릅니다.
+2. **Add permissions**에서 `AmazonEC2ContainerServiceforEC2Role`과 `AmazonSSMManagedInstanceCore`를 각각 검색해 선택합니다. **Next**에서 이름을 `sesac-d3-ecs-host`로 정하고 **Create role**을 누릅니다.
+3. 역할을 열어 **Permissions**에 두 정책이 보이면 완료입니다. EC2를 생성할 때 **IAM instance profile**에서 같은 이름을 선택합니다. 인스턴스 프로파일은 EC2에 IAM 역할을 연결하는 항목입니다. [AWS EC2 역할과 인스턴스 프로파일 안내](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-ec2_instance-profiles.html)
 
 #### Task Execution Role 만들기
 
@@ -83,7 +100,7 @@ ECS Cluster의 **Infrastructure**에서 호스트가 ACTIVE인지 확인합니�
 
 1. **AWS 콘솔 → IAM → Roles → Create role**을 엽니다. **Trusted entity type**에서 **AWS service**, **Service or use case**에서 **Elastic Container Service → Elastic Container Service Task**를 선택합니다.
 2. **Add permissions**에서 `AmazonECSTaskExecutionRolePolicy`를 찾아 선택합니다. **Next**를 누르고 역할 이름을 `sesac-d3-task-exec`처럼 정한 뒤 **Create role**을 누릅니다.
-3. 방금 만든 역할을 열어 **Permissions → Add permissions → Create inline policy → JSON**을 선택합니다. 아래 JSON을 붙여넣고 `<DB_SECRET_ARN>`을 3번에서 기록한 앱 Secret의 전체 ARN(AWS 리소스 식별자)으로 바꿉니다. **Next**를 누르고 정책 이름을 `ReadAppDbSecret`으로 정한 뒤 **Create policy**를 누릅니다.
+3. 방금 만든 역할을 열어 **Permissions → Add permissions → Create inline policy → JSON**을 선택합니다. Secrets Manager에서 앞서 만든 앱 Secret을 열고 **Secret ARN**(AWS 리소스 식별자)을 복사합니다. 아래 JSON의 `Resource`에 복사한 ARN을 넣습니다. **Next**를 누르고 정책 이름을 `ReadAppDbSecret`으로 정한 뒤 **Create policy**를 누릅니다.
 
    ```json
    {
@@ -92,52 +109,110 @@ ECS Cluster의 **Infrastructure**에서 호스트가 ACTIVE인지 확인합니�
        {
          "Effect": "Allow",
          "Action": "secretsmanager:GetSecretValue",
-         "Resource": "<DB_SECRET_ARN>"
+         "Resource": "<앱 Secret ARN>"
        }
      ]
    }
    ```
 
-4. **Permissions** 목록에 `AmazonECSTaskExecutionRolePolicy`와 `ReadAppDbSecret`이 모두 보이면 완료입니다. 역할 상세 화면의 ARN을 복사해 로컬 `labs/03-ecs/.env`의 `TASK_EXECUTION_ROLE_ARN`에 적습니다.
+4. **Permissions** 목록에 `AmazonECSTaskExecutionRolePolicy`와 `ReadAppDbSecret`이 모두 보이면 완료입니다.
 
 [AWS 공식 안내](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html#task-execution-role-creating)
 
+#### ECS 클러스터와 EC2 호스트 만들기
+
+1. **ECS → Clusters → Create cluster**에서 이름을 `sesac-d3`처럼 정합니다. **Infrastructure**는 Fargate 기본 설정을 두고 클러스터를 생성합니다. EC2 호스트 한 대는 다음 단계에서 직접 만들고 이 클러스터에 등록합니다.
+2. **EC2 → Instances → Launch instances**를 열고 아래 값을 선택합니다.
+
+   | 화면 항목 | 입력 |
+   |---|---|
+   | Name | `sesac-d3-ecs-host` |
+   | Application and OS Images | **Browse more AMIs**에서 `al2023-ami-ecs-hvm`을 검색해 Amazon의 **ECS 최적화 Amazon Linux 2023 x86_64** AMI 선택 |
+   | Instance type | `t3.medium` |
+   | Key pair | **Proceed without a key pair** |
+   | Network settings → Edit | 내 실습 VPC, 사설 서브넷 하나, **Auto-assign public IP → Disable** |
+   | Firewall | **Select existing security group → `sesac-d3-ecs-host`** |
+   | Advanced details → IAM instance profile | 앞에서 만든 `sesac-d3-ecs-host` 역할 |
+
+   AMI 검색 결과에 해당 이미지가 없으면 **Systems Manager → Parameter Store → Public parameters**에서 서비스 `ecs`를 선택합니다. `/aws/service/ecs/optimized-ami/amazon-linux-2023/recommended/image_id`의 **Value**에 표시된 `ami-…`를 복사해 EC2 생성 화면에서 검색합니다. [공개 파라미터 찾기](https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-finding-public-parameters.html), [ECS AMI 파라미터](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/retrieve-ecs-optimized_AMI.html)
+
+3. **Advanced details → User data**에 아래를 붙여넣고, `REPLACE_WITH_YOUR_CLUSTER`를 1번에서 만든 클러스터 이름으로 바꿉니다. **Launch instance**를 누릅니다.
+
+   ~~~bash
+   #!/usr/bin/env bash
+   cat > /etc/ecs/ecs.config <<'ECS_CONFIG'
+   ECS_CLUSTER=REPLACE_WITH_YOUR_CLUSTER
+   ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE=true
+   ECS_AWSVPC_BLOCK_IMDS=true
+   ECS_CONFIG
+   ~~~
+
+4. EC2의 상태 검사가 통과하면 **ECS → Clusters → 내 클러스터 → Infrastructure → Container instances**를 엽니다. 방금 만든 EC2가 `ACTIVE`로 보이면 완료입니다. 보이지 않으면 EC2에 붙인 역할, 사설 서브넷의 NAT 경로, User data에 적은 클러스터 이름을 확인합니다. [ECS 최적화 AMI](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-optimized_AMI.html), [ECS 에이전트 설정](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-agent-config.html)
+
+이제 [README의 로컬 설정과 첫 배포](README.md#시작-전--개인-실습-계정과-도구-확인)로 돌아갑니다.
+
 ### 2A. PostgreSQL EC2 준비
 
-앞서 만든 사설 서브넷 중 ECS 호스트가 있는 곳을 선택하고, DB 보안 그룹·DB 인스턴스 프로파일·앱 Secret ARN을 사용해 [2A에서 DB EC2를 만듭니다](README.md#2a-내-사설-서브넷에-postgresql-ec2-만들기). 부팅 스크립트가 Secret을 읽고 PostgreSQL 16과 공통 스키마를 초기화합니다.
+1. **IAM → Roles → Create role**에서 **AWS service → EC2 → EC2**를 선택합니다. **Add permissions**에서 `AmazonSSMManagedInstanceCore`를 붙이고 이름을 `sesac-d3-db-ec2`로 정해 생성합니다.
+2. 이 역할의 **Permissions → Add permissions → Create inline policy → JSON**에서 [Task Execution Role 단계의 Secret 읽기 정책](#task-execution-role-만들기)과 같은 JSON을 붙입니다. `Resource`에 앞서 만든 앱 Secret ARN을 넣고, 정책 이름은 `ReadAppDbSecret`으로 저장합니다.
+3. [실습 2A에서 PostgreSQL EC2를 만듭니다](README.md#2a-내-사설-서브넷에-postgresql-ec2-만들기). Network settings에서는 ECS 호스트와 같은 사설 서브넷과 `sesac-d3-db-ec2` 보안 그룹을, Advanced details에서는 방금 만든 DB EC2 인스턴스 프로파일을 선택합니다.
 
 ### 2B. 내 RDS PostgreSQL 생성과 초기화
 
-1. 콘솔의 **RDS → Subnet groups → Create DB subnet group**에서 내 VPC와 앞서 만든 사설 서브넷 두 개(`APP_SUBNET_IDS`)를 선택합니다. **Databases → Create database**에서 PostgreSQL 16, Single-AZ, 방금 만든 DB 서브넷 그룹, 공개 접근 **No**, 내 RDS 보안 그룹을 선택합니다. 생성 후 상태가 `Available`로 바뀔 때까지 기다립니다.
-2. Initial database name에 **sesac_lab**을, 관리자 계정에 **sesac_admin**을 지정합니다. 관리자 비밀번호 관리는 **Manage in AWS Secrets Manager**로 설정합니다. 앱은 관리자와 다른 sesac_app 계정과 내 앱 `DB_SECRET_ARN`을 사용합니다.
-3. RDS 상세에서 연결 호스트 이름과 관리자 Secret ARN을 확인합니다. 로컬 `.env`의 `RDS_ENDPOINT`에는 **포트 없는 DNS 이름**을 적습니다. 로컬 터미널에서 `RDS_ADMIN_SECRET_ARN`과 `DB_SECRET_ARN`을 별도로 설정합니다. ECS 실행 역할은 개인 앱 Secret만 읽습니다.
-4. 스키마 초기화 때만 RDS SG의 5432에 **SSM으로 접속할 ECS 호스트 SG**를 추가합니다. 호스트의 SSM Agent가 원격 포트 포워딩을 지원하는지, 내 AWS 자격 증명으로 해당 인스턴스와 `AWS-StartPortForwardingSessionToRemoteHost` 문서를 사용할 수 있는지 확인합니다. 두 로컬 Bash 터미널에서 같은 AWS 계정으로 로그인합니다. 저장소 루트에서 아래 설정을 각 터미널에 적용합니다.
+#### DB 서브넷 그룹 만들기
 
-~~~bash
-set -a
-source labs/03-ecs/.env
-set +a
-export RDS_ADMIN_SECRET_ARN='<내 RDS 관리자 Secret ARN>'
-export SSM_HOST_ID='<내 ECS 호스트 인스턴스 ID>'
-~~~
+1. **RDS → Subnet groups → Create DB subnet group**을 엽니다. 이름은 `sesac-d3-db`, 설명은 `Day 3 lab`, **VPC**는 내 실습 VPC를 선택합니다.
+2. **Add subnets**에서 두 AZ와 앞에서 만든 **사설 서브넷 두 개**를 선택합니다. **Create**를 누르고 상세 화면에서 두 서브넷의 ID와 AZ를 확인합니다. RDS는 이 그룹에서 한 AZ를 골라 실행합니다.
 
-~~~bash
-# 로컬 PC · 저장소 루트 · 첫 번째 터미널에서 실행하고 열어 둡니다.
-bash labs/03-ecs/scripts/open-rds-tunnel.sh
+#### RDS 인스턴스 만들기
 
-# 로컬 PC · 저장소 루트 · 두 번째 터미널에서 실행합니다.
-bash labs/03-ecs/scripts/bootstrap-rds.sh
-~~~
+1. **RDS → Databases → Create database**에서 **Standard create**를 선택합니다.
+2. 화면을 아래로 내려 다음 값을 선택합니다.
 
-로컬 PC에서 psql과 Session Manager 플러그인이 필요합니다. 첫 번째 스크립트가 로컬 15432를 RDS 5432로 연결합니다. 두 번째는 관리자 Secret으로 sesac_app과 공통 스키마를 만든 뒤 앱 자격으로 조회합니다. 로컬 터널을 사용해도 RDS DNS 이름을 기준으로 TLS 인증서를 검증합니다. 초기화가 끝나면 터널을 닫고 ECS 호스트의 임시 RDS 인바운드 규칙만 제거합니다. Task SG의 규칙은 유지합니다. [사설 RDS와 DB 서브넷 그룹](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html), [RDS TLS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html), [SSM 원격 포트 포워딩](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html)
+   | 화면 항목 | 입력 |
+   |---|---|
+   | Engine options | **PostgreSQL**, 버전 **16.x** |
+   | Templates / Availability and durability | **Dev/Test** 등 실습용 템플릿, **Single-AZ DB instance** |
+   | Settings | DB instance identifier `sesac-d3-postgres`, Master username `sesac_admin` |
+   | Credentials management | **Manage master credentials in AWS Secrets Manager** |
+   | Instance configuration / Storage | 예시 `db.t4g.micro`, **General Purpose SSD (gp3)** 20 GiB |
+   | Connectivity | **Don't connect to an EC2 compute resource**, 내 실습 VPC, DB 서브넷 그룹 `sesac-d3-db` |
+   | Public access / VPC security group / Database port | **No**, **Choose existing → `sesac-d3-rds`**, **5432**. 기본 그룹이 선택되어 있으면 해제 |
+   | Additional configuration → Database options | **Initial database name**에 `sesac_lab` 입력 |
 
-앱 이미지와 DB 초기화는 저장소의 [RDS CA 번들](rds-ca-bundle.crt)을 함께 사용합니다. 번들을 갱신할 때는 [AWS 공식 RDS 인증서 안내](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)의 글로벌 PEM 번들로 이 파일을 교체합니다. 2A에서 저장한 행을 RDS로 옮기는 마이그레이션은 별도 주제입니다.
+3. **Create database**를 누른 뒤 **Databases**에서 상태가 `Available`이 될 때까지 기다립니다. [RDS 생성](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CreateDBInstance.html), [RDS 관리형 비밀번호](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html)
 
-### 4. Terraform 모의 계획 운영
+#### SSM 터널로 RDS 초기화하기
 
-전원 실습에서 [학생 안내의 모의 계획](README.md#4-terraform-모의-계획-비교--전원)을 실행합니다. IAM 자격 증명이나 AWS 리소스 생성 권한 없이 `terraform test -verbose`로 두 계획을 읽습니다. 초기화 계획은 Task 0과 임시 DB 규칙, 서비스 계획은 Task 1과 해당 규칙 없음이 확인돼야 합니다.
+1. **RDS → Databases → 내 DB → Connectivity & security**에서 **Endpoint**를 복사해 로컬 `labs/03-ecs/.env`의 `RDS_ENDPOINT=` 뒤에 붙여넣습니다. 포트는 별도 항목에 표시되며 이 파일에는 호스트 이름만 넣습니다.
+2. 같은 DB의 **Configuration → Master Credentials ARN**에서 RDS가 생성한 관리자 Secret ARN을 복사합니다. **EC2 → Instances**에서 앞서 만든 **ECS 호스트**의 인스턴스 ID(`i-…`)도 확인합니다.
+3. **VPC → Security groups → `sesac-d3-rds` → Inbound rules → Edit inbound rules**를 엽니다. 기존 Task 규칙은 둔 채 **Add rule → PostgreSQL 5432**에 **Source → Custom → `sesac-d3-ecs-host` 보안 그룹**을 추가해 저장합니다. 초기화 동안 ECS 호스트가 RDS로 연결을 중계합니다.
+4. **로컬 PC**에서 AWS CLI, Session Manager 플러그인, `psql`이 있는지 확인합니다. 두 Bash 터미널을 모두 저장소 루트에서 열고, AWS CLI가 같은 실습 계정으로 로그인된 상태에서 아래를 실행합니다. 2A에서 입력한 앱 Secret ARN은 `.env`에서 읽습니다.
 
-[Terraform 실제 적용](terraform/README.md)은 선택입니다. 새 VPC·NAT·ALB·ECS 호스트·RDS의 비용과 용량, 생성과 삭제 권한, 정리 시간을 확보한 개인 실습 계정에서만 수행합니다. 두 번의 적용 사이에 새 RDS를 초기화하므로 내 SSM 터널과 두 Secret 권한을 확인합니다. 별도 Terraform 스택을 먼저 제거하고, 참조 중인 ECR 이미지와 앱 Secret은 이후 정리합니다.
+   ~~~bash
+   set -a
+   source labs/03-ecs/.env
+   set +a
+   export RDS_ADMIN_SECRET_ARN='<RDS Configuration에서 복사한 관리자 Secret ARN>'
+   export SSM_HOST_ID='<ECS 호스트의 인스턴스 ID>'
+   ~~~
+
+5. **첫 번째 터미널**에서 아래 명령을 실행합니다. `Port 15432 opened`와 `Waiting for connections`가 보이면 터미널을 열어 둡니다.
+
+   ~~~bash
+   bash labs/03-ecs/scripts/open-rds-tunnel.sh
+   ~~~
+
+6. **두 번째 터미널**에서 아래 명령을 실행합니다. 스크립트는 관리자 권한으로 앱 계정(`sesac_app`)과 테이블을 만든 뒤 앱 계정으로 접속해 행 수를 조회합니다. 새 DB에서 `count`가 `0`으로 나오면 완료입니다.
+
+   ~~~bash
+   bash labs/03-ecs/scripts/bootstrap-rds.sh
+   ~~~
+
+7. 첫 번째 터미널에서 **Ctrl+C**로 터널을 닫습니다. **`sesac-d3-rds` 보안 그룹 → Inbound rules**에서 3번에 추가한 ECS 호스트 규칙만 제거하고 **Save rules**를 누릅니다. Task 그룹의 PostgreSQL 5432 규칙은 앱이 계속 사용합니다.
+8. [실습 2B의 ECS Service 갱신](README.md#2b-같은-ecs-service를-내-rds로-전환)으로 돌아갑니다.
+
+터널은 로컬 15432 포트를 사용하고, 스크립트는 RDS의 DNS 이름과 저장소의 [RDS CA 번들](rds-ca-bundle.crt)로 연결을 검증합니다. [SSM 원격 포트 포워딩](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html), [RDS 인증서 안내](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
 
 ### 무중단 배포 비교와 롤링 관찰
 
@@ -145,8 +220,22 @@ bash labs/03-ecs/scripts/bootstrap-rds.sh
 
 ALB 80에서 연속 응답을 관찰하면서 내 저장소 main에 인사말 변경을 반영합니다. 새 리비전이 같은 RDS 설정을 유지하고 이미지 주소를 바꾸는지 확인합니다. 이전 리비전은 복구에 사용합니다. Actions 실행 Summary의 이미지 주소를 3단계 Fargate 실습에서 재사용합니다. 블루그린·카나리는 같은 위치에서 요청 전환 방식을 비교합니다.
 
+### 3. Fargate에 같은 앱 배포하기
+
+[실습 3](README.md#3-fargate에서-같은-이미지와-rds-사용)에서 같은 클러스터에 Fargate Service를 만듭니다. 네트워크는 기존 사설 서브넷과 Task 보안 그룹을 선택하고, ALB 항목은 **HTTP 8080 리스너와 Fargate용 대상 그룹**을 선택합니다. 브라우저에서 ALB의 80번과 8080번을 열었을 때 같은 앱 버전과 RDS 메시지가 보이면 완료입니다.
+
+### 4. Terraform 모의 계획 운영
+
+전원 실습에서 [학생 안내의 모의 계획](README.md#4-terraform-모의-계획-비교--전원)을 실행합니다. IAM 자격 증명이나 AWS 리소스 생성 권한 없이 `terraform test -verbose`로 두 계획을 읽습니다. 초기화 계획은 Task 0과 임시 DB 규칙, 서비스 계획은 Task 1과 해당 규칙 없음이 확인돼야 합니다.
+
+[Terraform 실제 적용](terraform/README.md)은 선택입니다. 새 VPC·NAT·ALB·ECS 호스트·RDS의 비용과 용량, 생성과 삭제 권한, 정리 시간을 확보한 개인 실습 계정에서만 수행합니다. 두 번의 적용 사이에 새 RDS를 초기화하므로 내 SSM 터널과 두 Secret 권한을 확인합니다. 별도 Terraform 스택을 먼저 제거하고, 참조 중인 ECR 이미지와 앱 Secret은 이후 정리합니다.
+
 ### 정리
 
-1. [실습 종료 절차](README.md#실습-종료--내-리소스-정리)에서 GitHub 배포 설정, ECS Service 두 개, 2A의 DB EC2·볼륨, ECR을 먼저 정리합니다. 실제 Terraform을 적용했다면 선택 스택부터 삭제합니다.
-2. 내 AWS 콘솔에서 남은 ECS 호스트·클러스터 → ALB·대상 그룹 → RDS와 스냅샷 → NAT·EIP → 서브넷·VPC를 정리합니다. 보존할 데이터가 있는지 확인하고, 참조가 풀린 앱 Secret·로그 그룹·전용 IAM 역할과 사용자를 정리합니다. IAM 사용자를 삭제하기 전에 해당 실습 액세스 키를 삭제합니다.
-3. 내 AWS 계정에 과금 중인 실습용 RDS·EC2·로드 밸런서·NAT·EIP가 없는지 확인합니다.
+1. [README의 실습 종료 1~4번](README.md#실습-종료--내-리소스-정리)을 먼저 완료합니다. 선택 Terraform 스택, GitHub 배포 설정, ECS Service, DB EC2와 실습용 ECR을 정리하는 순서입니다.
+2. **EC2 → Instances**에서 ECS 호스트를 골라 **Instance state → Terminate instance**를 누릅니다. 실습 호스트가 종료되면 **ECS → Clusters → 내 클러스터 → Delete cluster**로 클러스터를 삭제합니다.
+3. **EC2 → Load Balancers**에서 실습 ALB를 삭제하고, **Target Groups**에서 EC2용과 Fargate용 대상 그룹을 삭제합니다.
+4. **RDS → Databases**에서 실습 DB를 선택하고 **Actions → Delete**를 누릅니다. 삭제 보호가 켜져 있으면 먼저 **Modify**에서 끕니다. 보존할 데이터가 있는지 확인하고 최종 스냅샷과 백업 보존 여부를 선택합니다. DB가 삭제되면 **Subnet groups**에서 실습 서브넷 그룹을 삭제하고, **Snapshots**에서 보존할 필요가 없는 실습 스냅샷을 정리합니다. [RDS 삭제 안내](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DeleteInstance.html)
+5. **VPC → NAT gateways**에서 실습 NAT를 선택해 **Actions → Delete NAT gateway**를 누릅니다. 상태가 `Deleted`이면 **Elastic IP addresses**에서 NAT가 쓰던 주소를 선택하고 **Actions → Release Elastic IP addresses**를 누릅니다. 그 다음 **Your VPCs → 내 실습 VPC → Actions → Delete VPC**를 선택합니다. 화면에 표시된 서브넷, 라우팅 테이블, 보안 그룹이 모두 실습 리소스인지 확인하고 삭제합니다. [NAT 삭제 안내](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-working-with.html), [VPC 삭제 안내](https://docs.aws.amazon.com/vpc/latest/userguide/delete-vpc.html)
+6. **Secrets Manager**에서 실습 앱 Secret을 삭제 예약하고, **CloudWatch → 로그 관리 → 로그 그룹**에서 실습 로그 그룹을 삭제합니다. **IAM → Users → 배포 사용자 → Security credentials**에서 실습 액세스 키를 삭제한 뒤 사용자를 삭제합니다. **IAM → Roles**에서 이 실습에서 만든 역할을 삭제합니다.
+7. 실습에 사용한 리전에서 EC2 인스턴스·볼륨, ALB, RDS, NAT, Elastic IP 목록을 열어 과금 중인 실습 리소스가 남지 않았는지 확인합니다.

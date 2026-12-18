@@ -15,8 +15,8 @@
 
 3회차 실습 저장소의 **루트**에서 시작합니다. 수업용 코드와 워크플로를 가져온 내 GitHub 저장소의 기본 브랜치는 `main`으로 둡니다. 로컬 PC에 Git, Bash, Python 3가 필요합니다. 첫 이미지 게시와 배포에 사용할 AWS CLI는 GitHub Actions에서 실행됩니다. 2B의 RDS 초기화에는 로컬 AWS CLI, Session Manager 플러그인, `psql`이 필요합니다. Terraform은 4에서 사용합니다. 명령은 같은 **로컬 Bash 터미널**에서 실행합니다. AWS 작업은 내 계정과 실습에 사용할 리전에서 진행합니다.
 
-1. **AWS 콘솔**에서 내 계정 ID와 리전을 확인한 뒤 [실습 환경 만들기](instructor.md#1-vpc-alb-ecs-구성)를 따라 VPC, ECS 클러스터·호스트, ALB, IAM 역할과 앱 Secret을 만듭니다. 생성한 이름과 식별자는 [설정값 기록표](instructor.md#시작-전-점검과-설정값-기록)에 적습니다. RDS는 2B에서 만듭니다.
-2. **로컬 PC**에서 아래 명령을 실행하고, 복사한 `.env`에 내 리소스의 값을 입력합니다. 이미 `.env`가 있다면 값을 확인하고 재사용합니다. `DB_PRIVATE_IP`는 2A에서, `RDS_ENDPOINT`는 2B에서 채웁니다. `ALB_DNS`와 `RDS_ENDPOINT`에는 포트 없는 호스트 이름을, `DB_SECRET_ARN`에는 비밀번호를 보관한 AWS Secret의 식별자만 넣습니다. [환경 변수 예제](lab.env.example)
+1. **AWS 콘솔**에서 내 계정 ID와 리전을 확인한 뒤 [실습 환경 만들기](instructor.md#1-vpc-alb-ecs-구성)를 따라 VPC, ECS 클러스터·호스트, ALB, IAM 역할과 앱 Secret을 만듭니다.
+2. **로컬 PC**에서 아래 명령을 실행해 `labs/03-ecs/.env`를 준비합니다. 같은 파일이 있으면 그대로 사용합니다. [환경 변수 예제](lab.env.example)
 
    ~~~bash
    python3 --version
@@ -25,7 +25,21 @@
    fi
    ~~~
 
-3. **AWS 콘솔**의 계정 ID와 리전을 `.env`의 `LAB_ACCOUNT_ID`, `AWS_REGION`과 대조합니다. **로컬 PC**에서 설정을 읽습니다.
+3. `labs/03-ecs/.env`의 예시 값을 아래 표에 따라 바꿉니다. DB 연결값은 2A와 2B에서 채웁니다.
+
+   | 설정 | 넣을 값 |
+   |---|---|
+   | `LAB_ACCOUNT_ID`, `AWS_REGION` | AWS 콘솔의 내 계정 ID와 리전 코드(서울은 `ap-northeast-2`) |
+   | `ALB_DNS` | **EC2 → Load Balancers → 내 ALB → Details**의 **DNS name**. 호스트 이름만 복사 |
+   | `ECS_CLUSTER` | **ECS → Clusters**에 표시된 내 클러스터 이름 |
+   | `TASK_EXECUTION_ROLE_ARN` | **IAM → Roles → Task Execution Role** 상세 화면의 **ARN** |
+   | `LOG_GROUP` | **CloudWatch → 로그 관리 → 로그 그룹**에서 만든 이름(예: `/sesac/day3/app`) |
+   | `APP_SUBNET_IDS`, `APP_TASK_SG` | **VPC → Subnets**의 사설 서브넷 ID 두 개(공백 없이 쉼표로 구분), **Security groups**의 `sesac-d3-task` ID |
+   | `EC2_TARGET_GROUP_ARN`, `FARGATE_TARGET_GROUP_ARN` | **EC2 → Target Groups**에서 각 대상 그룹을 열어 **ARN** 복사 |
+   | `VPC_CIDR` | **VPC → Your VPCs → 내 VPC**의 IPv4 CIDR. 안내대로 만들었다면 `10.60.0.0/16` |
+   | `ECR_REPOSITORY`, `EC2_SERVICE`, `FARGATE_SERVICE` | 다음 단계에서 만들 저장소와 두 Service의 이름. 예시 이름을 써도 됩니다. |
+
+4. **로컬 터미널**에서 설정을 읽습니다.
 
    ~~~bash
    set -a
@@ -49,9 +63,14 @@ TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 stateless
 
 ### 2A. 내 사설 서브넷에 PostgreSQL EC2 만들기
 
-1. **로컬 PC**에서 EC2 부팅 시 실행할 **User Data**를 생성합니다. 스크립트는 부팅 중 앱 Secret에서 비밀번호를 읽습니다. [User Data 생성기](scripts/render.py) · [PostgreSQL 부팅 스크립트](scripts/postgres-user-data.sh.in) · [공통 메시지 스키마](../01-ec2/postgres/schema.sql)
+[DB EC2용 IAM 역할을 먼저 만듭니다](instructor.md#2a-postgresql-ec2-준비).
+
+1. **AWS 콘솔 → Secrets Manager**에서 앞서 만든 앱 Secret을 열고 **Secret ARN**을 복사합니다. 로컬 `labs/03-ecs/.env`에서 `DB_SECRET_ARN=` 뒤의 예시 값을 복사한 ARN으로 바꿉니다. **로컬 터미널**에서 `.env`를 다시 읽고 EC2 부팅 스크립트(**User Data**)를 생성합니다. EC2는 부팅할 때 이 ARN으로 앱 비밀번호를 읽습니다. [User Data 생성기](scripts/render.py) · [PostgreSQL 부팅 스크립트](scripts/postgres-user-data.sh.in) · [공통 메시지 스키마](../01-ec2/postgres/schema.sql)
 
    ~~~bash
+   set -a
+   source labs/03-ecs/.env
+   set +a
    python3 "$LAB/render.py" db-user-data > /tmp/db-init.sh
    ~~~
 
