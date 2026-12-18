@@ -8,6 +8,7 @@ on:
       - "frontend/**"
       - ".dockerignore"
       - "labs/03-ecs/Dockerfile"
+      - "labs/03-ecs/rds-ca-bundle.crt"
   workflow_dispatch:
     inputs:
       launch_type:

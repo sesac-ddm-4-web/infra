@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")/../../.." && pwd)
 cd "$root"
 
 # A SHA tag must describe the actual source in the build context.
-if [[ -n "$(git status --porcelain --untracked-files=normal -- backend frontend labs/03-ecs/Dockerfile .dockerignore)" ]]; then
+if [[ -n "$(git status --porcelain --untracked-files=normal -- backend frontend labs/03-ecs/Dockerfile labs/03-ecs/rds-ca-bundle.crt .dockerignore)" ]]; then
   echo 'Commit application and image changes before publishing.' >&2
   exit 2
 fi

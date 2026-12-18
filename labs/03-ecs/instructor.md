@@ -107,7 +107,7 @@ bash labs/03-ecs/scripts/bootstrap-rds.sh
 
 담당자 PC에서 psql과 Session Manager 플러그인이 필요합니다. 첫 번째 스크립트가 로컬 15432를 RDS 5432로 연결합니다. 두 번째는 관리자 Secret으로 sesac_app과 공통 스키마를 만든 뒤 앱 자격으로 조회합니다. 로컬 터널을 사용해도 RDS DNS 이름을 기준으로 TLS 인증서를 검증합니다. 초기화가 끝나면 터널을 닫고 ECS 호스트의 임시 RDS 인바운드 규칙만 제거합니다. Task SG의 규칙은 유지합니다. [사설 RDS와 DB 서브넷 그룹](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html), [RDS TLS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html), [SSM 원격 포트 포워딩](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html)
 
-일반 앱의 3회차 Dockerfile은 공개 RDS CA 번들을 SHA-256으로 확인해 포함합니다. AWS가 번들을 갱신하면 공식 출처를 재확인한 후 Dockerfile과 scripts/rds-ca.env의 해시를 함께 갱신합니다. 2A에서 저장한 행을 RDS로 옮기는 마이그레이션은 별도 주제입니다.
+앱 이미지와 DB 초기화는 저장소의 [RDS CA 번들](rds-ca-bundle.crt)을 함께 사용합니다. 번들을 갱신할 때는 [AWS 공식 RDS 인증서 안내](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)의 글로벌 PEM 번들로 이 파일을 교체합니다. 2A에서 저장한 행을 RDS로 옮기는 마이그레이션은 별도 주제입니다.
 
 ### 4. Terraform 모의 계획 운영
 
