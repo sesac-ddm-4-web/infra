@@ -36,7 +36,7 @@ async function loadMessages() {
     if (!spring) url.search = "select=body&order=id.asc&limit=5";
     const response = await fetch(url, spring ? {} : { headers: { apikey: supabasePublishableKey } });
     if (spring && response.status === 404) {
-      status.textContent = "0A: 앱이 실행 중이에요. 0B에서 PostgreSQL을 연결하면 메시지를 저장할 수 있어요.";
+      status.textContent = "앱이 실행 중이에요. PostgreSQL을 연결하면 메시지를 저장할 수 있어요.";
       return;
     }
     if (!response.ok) throw new Error("HTTP " + response.status);
