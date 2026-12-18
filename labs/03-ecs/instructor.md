@@ -52,7 +52,7 @@
 1. **VPC 콘솔**에서 위 VPC와 서브넷을 만듭니다. 인터넷 게이트웨이를 VPC에 연결하고, 공개 라우팅 테이블의 `0.0.0.0/0`을 게이트웨이로 보냅니다. 공개 서브넷에 NAT 게이트웨이를 만들고 앱·DB EC2 사설 서브넷의 기본 경로가 NAT를 사용하도록 연결합니다. 위 표대로 보안 그룹을 만듭니다.
 2. **EC2 → Target Groups**에서 유형 **IP**, HTTP 8080, 헬스 체크 `/health`, 정상 코드 200인 그룹을 두 개 만듭니다. 두 공개 서브넷에 internet-facing ALB를 만들고, HTTP 80 리스너는 EC2용 그룹, HTTP 8080 리스너는 Fargate용 그룹에 연결합니다. 대상 Task는 Service가 등록합니다.
 3. **Secrets Manager**에서 앱 비밀번호를 담은 평문 문자열 Secret을 만듭니다. 예를 들어 `openssl rand -hex 24`로 만든 값을 JSON 객체로 감싸지 않고 저장합니다. 기본 AWS 관리형 키를 선택하고 ARN을 `DB_SECRET_ARN`으로 기록합니다.
-4. **CloudWatch Logs**에서 실습 로그 그룹을 만들고 이름을 기록합니다. 보존 기간 예시는 7일입니다. **IAM → Roles**에서 다음 역할을 만듭니다. ECS 실행 역할은 이미지를 가져오고 로그를 보내고 앱 Secret을 읽습니다.
+4. **CloudWatch Logs**에서 실습 로그 그룹을 만들고 이름을 기록합니다. 보존 기간 예시는 7일입니다. **IAM → Roles**에서 아래 EC2 역할과 [Task Execution Role](#task-execution-role-만들기)을 만듭니다.
 
 ~~~text
 ECS EC2 프로파일 (ec2.amazonaws.com)
@@ -61,10 +61,6 @@ ECS EC2 프로파일 (ec2.amazonaws.com)
 
 DB EC2 프로파일 (ec2.amazonaws.com)
   AmazonSSMManagedInstanceCore
-  secretsmanager:GetSecretValue — 개인 앱 Secret ARN 하나
-
-ECS Task Execution Role (ecs-tasks.amazonaws.com)
-  service-role/AmazonECSTaskExecutionRolePolicy
   secretsmanager:GetSecretValue — 개인 앱 Secret ARN 하나
 ~~~
 
@@ -80,6 +76,31 @@ ECS_CONFIG
 ~~~
 
 ECS Cluster의 **Infrastructure**에서 호스트가 ACTIVE인지 확인합니다. 앱 서브넷, EC2가 놓인 AZ와 ENI 여유가 맞지 않으면 ECS Service 이벤트를 확인합니다. [Task 네트워크](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-networking-awsvpc.html), [ECS AMI](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/retrieve-ecs-optimized_AMI.html)
+
+#### Task Execution Role 만들기
+
+**Task Execution Role**은 ECS가 컨테이너를 띄울 때 사용하는 IAM 역할입니다. ECR에서 이미지를 가져오고, CloudWatch에 로그를 보내고, Secrets Manager에서 앱 DB 비밀번호를 읽을 수 있게 합니다.
+
+1. **AWS 콘솔 → IAM → Roles → Create role**을 엽니다. **Trusted entity type**에서 **AWS service**, **Service or use case**에서 **Elastic Container Service → Elastic Container Service Task**를 선택합니다.
+2. **Add permissions**에서 `AmazonECSTaskExecutionRolePolicy`를 찾아 선택합니다. **Next**를 누르고 역할 이름을 `sesac-d3-task-exec`처럼 정한 뒤 **Create role**을 누릅니다.
+3. 방금 만든 역할을 열어 **Permissions → Add permissions → Create inline policy → JSON**을 선택합니다. 아래 JSON을 붙여넣고 `<DB_SECRET_ARN>`을 3번에서 기록한 앱 Secret의 전체 ARN(AWS 리소스 식별자)으로 바꿉니다. **Next**를 누르고 정책 이름을 `ReadAppDbSecret`으로 정한 뒤 **Create policy**를 누릅니다.
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": "secretsmanager:GetSecretValue",
+         "Resource": "<DB_SECRET_ARN>"
+       }
+     ]
+   }
+   ```
+
+4. **Permissions** 목록에 `AmazonECSTaskExecutionRolePolicy`와 `ReadAppDbSecret`이 모두 보이면 완료입니다. 역할 상세 화면의 ARN을 복사해 로컬 `labs/03-ecs/.env`의 `TASK_EXECUTION_ROLE_ARN`에 적습니다.
+
+[AWS 공식 안내](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html#task-execution-role-creating)
 
 ### 2A. PostgreSQL EC2 준비
 

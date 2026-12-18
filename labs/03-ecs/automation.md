@@ -9,7 +9,7 @@ AWS 콘솔에서 내 비공개 ECR 저장소를 만든 뒤 시작합니다.
 ### 내 AWS 계정에서 배포용 키 만들기
 
 1. **AWS 콘솔 → IAM → Users → Create user**에서 내 배포 전용 사용자를 만듭니다. 콘솔 로그인 권한은 끈 상태로 둡니다.
-2. [ECR·ECS 배포 정책](iam/github-release-permissions.json)의 계정·리전·저장소·클러스터·Service 이름과 Task Execution Role 이름을 내 값으로 바꿔 사용자 인라인 정책으로 붙입니다. Fargate용 Service 이름도 이때 정합니다.
+2. [ECR·ECS 배포 정책](iam/github-release-permissions.json)의 계정·리전·저장소·클러스터·Service 이름을 내 값으로 바꿉니다. `<TASK_EXECUTION_ROLE>`에는 [앞에서 만든 역할](instructor.md#task-execution-role-만들기)의 ARN에서 `role/` 뒤에 있는 값(예: `sesac-d3-task-exec`)을 넣습니다. Fargate용 Service 이름도 이때 정하고, 완성한 JSON을 사용자 인라인 정책으로 붙입니다.
 3. 방금 만든 사용자에서 **Security credentials → Create access key → Application running outside AWS**를 선택합니다. 생성 화면에 표시되는 **Access key ID**와 **Secret access key**를 다음 단계에서 내 GitHub 저장소에 등록합니다. **Secret access key**는 생성할 때만 표시됩니다. [AWS 액세스 키 발급 안내](https://docs.aws.amazon.com/IAM/latest/UserGuide/access-keys-admin-managed.html)
 
 ### 내 GitHub 저장소에 등록하기
