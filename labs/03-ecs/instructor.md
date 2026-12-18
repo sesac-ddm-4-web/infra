@@ -42,7 +42,28 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
    | DNS options | **Enable DNS hostnames**, **Enable DNS resolution** 모두 켜기 |
 
 3. **Preview**에서 공개 2개, 사설 2개, NAT 게이트웨이 1개를 확인하고 **Create VPC**를 누릅니다. NAT는 사설 서브넷의 리소스가 ECR이나 패키지 저장소에 접속하는 데 사용합니다.
-4. 생성 후 **Your VPCs → 내 VPC → Resource map**을 엽니다. 공개 서브넷 두 개는 인터넷 게이트웨이로, 사설 서브넷 두 개는 같은 NAT로 이어지는지 확인합니다. **NAT gateways** 목록에서 실습용 NAT가 `Available`이면 완료입니다. [AWS VPC 생성 안내](https://docs.aws.amazon.com/vpc/latest/userguide/create-vpc.html)
+4. 생성 후 아래 절차에서 서브넷별 라우팅 테이블과 NAT 상태를 확인합니다. [AWS VPC 생성 안내](https://docs.aws.amazon.com/vpc/latest/userguide/create-vpc.html)
+
+#### 라우팅 테이블 확인하고 바로잡기
+
+**VPC → Subnets**에서 이 실습 VPC의 서브넷을 하나씩 선택하고 아래쪽 **Route table(라우팅 테이블)** 탭을 엽니다. 각 서브넷에 실제로 적용된 테이블의 `0.0.0.0/0` 행이 다음과 같아야 합니다.
+
+| 서브넷 | `0.0.0.0/0`의 대상 |
+|---|---|
+| 공개 서브넷 두 개 | 실습 VPC에 연결된 인터넷 게이트웨이(`igw-…`) |
+| 사설 서브넷 두 개 | 같은 실습용 NAT 게이트웨이(`nat-…`) |
+
+두 경로가 모두 `Active`이고 **VPC → NAT gateways**에서 같은 `nat-…`가 **Public**, **Available**이며 공개 서브넷에 있으면 완료입니다. `내 VPC의 CIDR → local` 행은 VPC 내부 통신에 쓰이므로 그대로 둡니다.
+
+**경로나 서브넷 연결이 다르면** 기존 VPC 안에서 다음 순서로 고칩니다.
+
+1. **VPC → Internet gateways**에서 실습 VPC에 붙은 `igw-…`를 확인합니다. 없으면 **Create internet gateway → Actions → Attach to VPC**에서 실습 VPC에 연결합니다.
+2. **VPC → Route tables**에서 실습 VPC의 공개용 테이블을 고릅니다. 공개·사설 서브넷이 같은 테이블을 쓰거나 공개용 테이블이 없다면 **Create route table**에서 실습 VPC를 선택해 `sesac-d3-public` 테이블을 만듭니다. **Routes → Edit routes**에서 `0.0.0.0/0`의 대상을 **Internet Gateway → `igw-…`**로 지정하고 저장합니다. 행이 없다면 **Add route**로 추가합니다. 이어 **Subnet associations → Edit subnet associations**에서 공개 서브넷 두 개를 선택하고 저장합니다.
+3. **VPC → NAT gateways**에서 실습 VPC의 기존 **Public NAT**를 확인합니다. 없다면 **Create NAT gateway**에서 **Zonal** 유형이 보일 경우 선택하고, 공개 서브넷 한 곳·**Public**·Elastic IP를 지정해 하나를 만듭니다. 상태가 `Available`이 되면 NAT ID를 확인합니다.
+4. **VPC → Route tables**에서 실습 VPC의 사설용 테이블을 고릅니다. 사설용 테이블이 없다면 **Create route table**에서 같은 VPC에 `sesac-d3-private`을 만듭니다. **Routes → Edit routes**에서 `0.0.0.0/0`의 대상을 **NAT Gateway → `nat-…`**로 지정하고 저장합니다. **Subnet associations → Edit subnet associations**에서 사설 서브넷 두 개를 선택하고 저장합니다.
+5. EC2를 이미 띄웠다면 **EC2 → 내 ECS 호스트 → Networking → Subnet ID**로 들어가 **Route table** 탭에서 `0.0.0.0/0 → nat-…`가 적용됐는지 확인합니다.
+
+[AWS 라우팅 테이블 편집과 연결](https://docs.aws.amazon.com/vpc/latest/userguide/WorkWithRouteTables.html), [NAT 생성](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-working-with.html)
 
 #### 보안 그룹 만들기
 
