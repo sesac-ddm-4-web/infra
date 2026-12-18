@@ -94,7 +94,7 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 ### 2A · Actions에서 빌드하고 SCP로 전달하기
 
-[1단계](#1--actions에서-내-ec2에-빌드-지시하기)에서 등록한 SSH 키와 GitHub 환경을 사용합니다. `EC2_DEPLOY_STAGE`를 `2`로 바꿉니다. **Actions → 2 · Actions 빌드 + SCP / S3 + SSH → Run workflow → main**에서 `transfer=scp`를 선택합니다. **SCP**는 SSH 연결로 파일을 복사하는 방법입니다. Actions의 `build`에서 JAR를 만들고, `2A · Copy the JAR directly with SCP`에서 복사한 뒤 `App is UP.`이 나오는지 확인합니다. [2A·2B 실행 설정 파일](../../.github/workflows/deploy-02-jar-ssh.yml)
+[1단계](#1--actions에서-내-ec2에-빌드-지시하기)에서 등록한 SSH 키와 GitHub 환경을 사용합니다. **Actions → 2 · Actions 빌드 + SCP / S3 + SSH → Run workflow → main**에서 `transfer=scp`를 선택합니다. **SCP**는 SSH 연결로 파일을 복사하는 방법입니다. Actions의 `build`에서 JAR를 만들고, `2A · Copy the JAR directly with SCP`에서 복사한 뒤 `App is UP.`이 나오는지 확인합니다. [2A·2B 실행 설정 파일](../../.github/workflows/deploy-02-jar-ssh.yml)
 
 ### 2B · S3로 JAR 전달하기
 
@@ -102,7 +102,7 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 #### 2B 배포 실행
 
-1. `EC2_DEPLOY_STAGE=2`를 확인합니다. **Actions → 2 · Actions 빌드 + SCP / S3 + SSH → Run workflow → main**에서 `transfer=s3`를 선택합니다. Actions가 JAR를 올리고, EC2가 SSH 지시를 받아 S3에서 내려받습니다.
+1. **Actions → 2 · Actions 빌드 + SCP / S3 + SSH → Run workflow → main**에서 `transfer=s3`를 선택합니다. Actions가 JAR를 올리고, EC2가 SSH 지시를 받아 S3에서 내려받습니다.
 2. **S3 → 버킷 → Objects**에 `releases/v1/app.jar`가 생기고, Actions에 다운로드 로그와 `App is UP.`이 나오면 성공입니다. 이 JAR는 3단계 롤백에 사용합니다. 성공을 확인한 뒤 **EC2 보안 그룹에서 실습용 TCP 22 인바운드를 삭제**합니다.
 
 ### 3 · Run Command로 배포하고 롤백하기
@@ -111,7 +111,7 @@ Session Manager가 열리지 않으면 IAM 역할 연결과 서브넷의 HTTPS �
 
 #### 3 배포와 롤백 실행
 
-1. `EC2_DEPLOY_STAGE`를 `3`으로 바꿉니다.
+1. GitHub Actions 변수 `EC2_DEPLOY_STAGE=3`을 등록합니다.
 2. **GitHub 웹의 내 실습 저장소**에서 [DemoController.java](../../backend/src/main/java/kr/ssac/infra/DemoController.java)의 인사말을 `Hello, SESAC! v1`에서 `Hello, SESAC! v2`로 바꿉니다. 새 브랜치에서 변경 검토 요청(PR)을 열고, **Checks**의 테스트·빌드가 통과하면 내 실습 저장소의 `main`에 반영합니다.
 3. **Actions → 3 · CI + S3 / SSM EC2 배포**의 main 실행이 성공하면 앱을 새로고침합니다. **v2 인사말**을 확인하고 메시지를 한 건 추가합니다.
 4. 같은 워크플로의 **Run workflow → main**에서 **`rollback_v1`**에 체크하고 실행합니다. 화면에 **v1 인사말**이 돌아오고 **0B와 v2에서 쓴 메시지가 모두 남으면** 성공입니다. [배포·롤백 실행 설정 파일](../../.github/workflows/deploy-ec2.yml)

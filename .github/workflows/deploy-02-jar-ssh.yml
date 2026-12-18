@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    if: ${{ github.ref == 'refs/heads/main' && vars.EC2_DEPLOY_STAGE == '2' }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

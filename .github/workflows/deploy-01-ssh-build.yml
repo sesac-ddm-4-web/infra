@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   deploy:
-    if: ${{ github.ref == 'refs/heads/main' && vars.EC2_DEPLOY_STAGE == '1' }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     environment: day1-ec2

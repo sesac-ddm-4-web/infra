@@ -34,7 +34,6 @@ bash labs/01-ec2/ssh/setup.sh '<EC2 공인 IPv4>'
 | Settings → Environments → day1-ec2 → Environment secrets | `EC2_SSH_PRIVATE_KEY` | 같은 CloudShell에서 `cat "$KEY_DIR/key"`로 읽은 개인 키 전체. 이미 저장한 키는 재사용합니다. |
 | 같은 환경의 Environment secrets | `EC2_SSH_KNOWN_HOSTS` | EC2가 출력한 `공인IP ssh-ed25519 …` 한 줄 |
 | Settings → Secrets and variables → Actions → Variables | `EC2_HOST` | EC2 공인 IPv4 |
-| 같은 Variables | `EC2_DEPLOY_STAGE` | `1` |
 
 개인 키를 복사할 때 화면 공유를 끕니다. 키를 새로 만들었다면 저장 후 **같은 CloudShell**에서 `rm -f -- "$KEY_DIR/key" "$KEY_DIR/key.pub"`와 `rmdir -- "$KEY_DIR"`를 실행합니다.
 
