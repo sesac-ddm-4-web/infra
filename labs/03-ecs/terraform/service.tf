@@ -54,6 +54,7 @@ locals {
       { name = "SPRING_PROFILES_ACTIVE", value = "postgres" },
       { name = "DB_URL", value = "jdbc:postgresql://${aws_db_instance.postgres.address}:5432/sesac_lab?connectTimeout=3&socketTimeout=5&sslmode=verify-full&sslrootcert=/opt/rds/ca.pem" },
       { name = "DB_USER", value = "sesac_app" },
+      { name = "DB_LABEL", value = "Amazon RDS" },
     ]
     secrets = [{ name = "DB_PASSWORD", valueFrom = var.db_secret_arn }]
   })

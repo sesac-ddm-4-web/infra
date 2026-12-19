@@ -37,6 +37,7 @@ class RenderTest(unittest.TestCase):
         env = {entry["name"]: entry["value"] for entry in app["environment"]}
         self.assertIn(f'{ENV["RDS_ENDPOINT"]}:5432/sesac_lab', env["DB_URL"])
         self.assertIn("sslmode=verify-full&sslrootcert=/opt/rds/ca.pem", env["DB_URL"])
+        self.assertEqual(env["DB_LABEL"], "Amazon RDS")
         self.assertNotIn("DB_PASSWORD", env)
         self.assertEqual(app["secrets"], [{"name": "DB_PASSWORD", "valueFrom": ENV["DB_SECRET_ARN"]}])
         self.assertEqual((fargate["cpu"], fargate["memory"]), ("512", "1024"))
@@ -46,6 +47,7 @@ class RenderTest(unittest.TestCase):
         env = {entry["name"]: entry["value"] for entry in app["environment"]}
         self.assertIn("10.60.32.50:5432/sesac_lab", env["DB_URL"])
         self.assertNotIn("sslrootcert", env["DB_URL"])
+        self.assertEqual(env["DB_LABEL"], "PostgreSQL on EC2")
         with self.assertRaises(ValueError):
             task_definition("ec2", "rds", ENV | {"RDS_ENDPOINT": "10.60.32.50"})
 

@@ -18,7 +18,13 @@ async function loadRelease() {
   try {
     const [hello, version] = await Promise.all([fetch("/api/hello"), fetch("/version")]);
     if (!hello.ok || !version.ok) throw new Error();
-    release.textContent = (await hello.json()).message + " · commit " + (await version.text());
+    const { message, dbLabel } = await hello.json();
+    release.textContent = message + " · commit " + (await version.text());
+    const database = document.querySelector("#db-label");
+    if (dbLabel) {
+      database.textContent = "DB: " + dbLabel;
+      database.hidden = false;
+    }
   } catch {
     release.textContent = "앱 버전을 확인할 수 없어요.";
   }
