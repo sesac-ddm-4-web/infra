@@ -195,9 +195,8 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
 **CloudShell**은 AWS 콘솔에서 여는 브라우저 터미널입니다. 실습 VPC 안에 CloudShell 환경을 만들어 사설 RDS에 직접 연결합니다. `psql`은 PostgreSQL에 SQL을 보내는 프로그램이며 CloudShell 안에 설치합니다.
 
 1. **RDS → Databases → 내 DB → Connectivity & security**에서 **Endpoint**를 복사합니다. 아래 CloudShell 명령에서 같은 주소를 사용하고, ECS에 연결할 때 쓸 로컬 `labs/03-ecs/.env`의 `RDS_ENDPOINT=` 뒤에도 이 주소를 넣습니다.
-2. **VPC → Security groups → Create security group**에서 실습 VPC를 선택해 `sesac-d3-cloudshell` 그룹을 만듭니다. 인바운드 규칙은 비워 두고 기본 아웃바운드 규칙을 둡니다. 이어서 **`sesac-d3-rds` → Inbound rules → Edit inbound rules → Add rule**에서 **PostgreSQL (TCP 5432)**, **Source → Custom → `sesac-d3-cloudshell`**을 추가하고 저장합니다. 기존 `sesac-d3-task` 규칙은 앱이 계속 사용합니다.
-3. 실습 리전의 AWS 콘솔에서 **CloudShell**을 열고 **+ → Create VPC environment**를 선택합니다. 이름은 `sesac-d3-rds-init`, VPC는 실습 VPC, 서브넷은 NAT 경로가 있는 실습 **사설 서브넷 한 곳**, 보안 그룹은 `sesac-d3-cloudshell`을 선택합니다. **Create**를 누른 뒤 새 환경 탭의 터미널을 사용합니다. [CloudShell VPC 환경 생성](https://docs.aws.amazon.com/cloudshell/latest/userguide/creating-vpc-environment.html)
-4. **CloudShell**에서 아래 명령을 실행합니다. `PGHOST`에는 1번에서 복사한 주소를 넣습니다.
+2. 실습 리전의 AWS 콘솔에서 **CloudShell → + → Create VPC environment**를 엽니다. 이름은 `sesac-d3-rds-init`, VPC는 실습 VPC, 서브넷은 NAT 경로가 있는 실습 **사설 서브넷 한 곳**, 보안 그룹은 기존 **`sesac-d3-task`**를 선택합니다. `sesac-d3-rds`는 이 그룹에서 오는 PostgreSQL 5432 연결을 이미 허용합니다. **Create**를 누른 뒤 새 환경 탭의 터미널을 사용합니다. [CloudShell VPC 환경 생성](https://docs.aws.amazon.com/cloudshell/latest/userguide/creating-vpc-environment.html)
+3. **CloudShell**에서 아래 명령을 실행합니다. `PGHOST`에는 1번에서 복사한 주소를 넣습니다.
 
    ~~~bash
    sudo dnf install -y postgresql16
@@ -207,13 +206,13 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
    export PGSSLMODE=verify-full PGSSLROOTCERT="$HOME/rds-ca-bundle.pem" PGCONNECT_TIMEOUT=5
    ~~~
 
-5. **RDS → Databases → 내 DB → Configuration → Master Credentials ARN**에서 관리자 Secret을 엽니다. 필요하면 ARN으로 **Secrets Manager**에서 해당 Secret을 찾습니다. **Retrieve secret value(보안 암호 값 검색)**를 눌러 `password` 값을 확인합니다. **CloudShell**에서 아래 명령을 실행한 뒤 비밀번호 입력창에 이 값을 넣습니다. 접속하면 `sesac_lab=>`이 표시됩니다.
+4. **RDS → Databases → 내 DB → Configuration → Master Credentials ARN**에서 관리자 Secret을 엽니다. 필요하면 ARN으로 **Secrets Manager**에서 해당 Secret을 찾습니다. **Retrieve secret value(보안 암호 값 검색)**를 눌러 `password` 값을 확인합니다. **CloudShell**에서 아래 명령을 실행한 뒤 비밀번호 입력창에 이 값을 넣습니다. 접속하면 `sesac_lab=>`이 표시됩니다.
 
    ~~~bash
    psql -X -U sesac_admin -W
    ~~~
 
-6. **`psql`**에 아래를 붙여 넣습니다. 이어서 뜨는 두 비밀번호 입력창에는 **2A에서 사용한 앱 Secret의 일반 텍스트 값**을 넣습니다. 이 Secret은 ECS의 `DB_SECRET_ARN`에 지정한 것입니다. 비밀번호는 입력할 때 화면에 표시되지 않습니다.
+5. **`psql`**에 아래를 붙여 넣습니다. 이어서 뜨는 두 비밀번호 입력창에는 **2A에서 사용한 앱 Secret의 일반 텍스트 값**을 넣습니다. 이 Secret은 ECS의 `DB_SECRET_ARN`에 지정한 것입니다. 비밀번호는 입력할 때 화면에 표시되지 않습니다.
 
    ~~~sql
    SET password_encryption = 'scram-sha-256';
@@ -222,15 +221,15 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
    \password sesac_app
    ~~~
 
-7. [공통 `schema.sql`](../01-ec2/postgres/schema.sql)을 열어 파일 전체를 복사하고 같은 **`psql`**에 붙여 넣습니다. `CREATE TABLE`과 `GRANT`가 표시되면 `\q`를 입력해 CloudShell로 돌아갑니다. 아래 명령을 실행하고 앱 Secret 값을 한 번 더 입력합니다. 새 DB에서 `count`가 `0`이면 앱 계정으로 접속해 테이블을 읽은 것입니다.
+6. [공통 `schema.sql`](../01-ec2/postgres/schema.sql)을 열어 파일 전체를 복사하고 같은 **`psql`**에 붙여 넣습니다. `CREATE TABLE`과 `GRANT`가 표시되면 `\q`를 입력해 CloudShell로 돌아갑니다. 아래 명령을 실행하고 앱 Secret 값을 한 번 더 입력합니다. 새 DB에서 `count`가 `0`이면 앱 계정으로 접속해 테이블을 읽은 것입니다.
 
    ~~~bash
    psql -X -U sesac_app -W -c 'SELECT count(*) FROM public.infra_messages;'
    ~~~
 
-8. **CloudShell → Actions → Delete**에서 `sesac-d3-rds-init` 환경을 삭제합니다. **VPC → Security groups → `sesac-d3-rds` → Inbound rules**에서 `sesac-d3-cloudshell`에서 오는 임시 규칙을 제거하고, `sesac-d3-cloudshell` 보안 그룹을 삭제합니다. [실습 2B의 ECS Service 갱신](README.md#2b-같은-ecs-service를-내-rds로-전환)으로 돌아갑니다.
+7. **CloudShell → Actions → Delete**에서 `sesac-d3-rds-init` 환경을 삭제합니다. [실습 2B의 ECS Service 갱신](README.md#2b-같은-ecs-service를-내-rds로-전환)으로 돌아갑니다.
 
-`dnf`나 인증서 다운로드가 실패하면 CloudShell이 선택한 사설 서브넷의 NAT 경로를 확인합니다. `psql` 연결 시간이 초과되면 CloudShell과 RDS가 같은 VPC에 있고 `sesac-d3-rds`가 CloudShell 그룹에서 오는 5432를 허용하는지 확인합니다. [AWS의 CloudShell에서 사설 PostgreSQL 연결 실습](https://docs.aws.amazon.com/ko_kr/hands-on/latest/connect-to-private-amazon-rds-for-postgresql-from-aws-cloudshell/connect-to-private-amazon-rds-postgresql-database-using-aws-cloudshell.html), [RDS TLS 인증서](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
+`dnf`나 인증서 다운로드가 실패하면 CloudShell이 선택한 사설 서브넷의 NAT 경로를 확인합니다. `psql` 연결 시간이 초과되면 CloudShell과 RDS가 같은 VPC에 있고 CloudShell에 `sesac-d3-task`를 지정했는지 확인합니다. RDS에 연결된 `sesac-d3-rds`의 5432 인바운드 출발지도 `sesac-d3-task`인지 확인합니다. [AWS의 CloudShell에서 사설 PostgreSQL 연결 실습](https://docs.aws.amazon.com/ko_kr/hands-on/latest/connect-to-private-amazon-rds-for-postgresql-from-aws-cloudshell/connect-to-private-amazon-rds-postgresql-database-using-aws-cloudshell.html), [RDS TLS 인증서](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
 
 ### 무중단 배포 비교와 롤링 관찰
 
