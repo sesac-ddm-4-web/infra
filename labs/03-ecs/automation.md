@@ -33,8 +33,6 @@ AWS 콘솔에서 내 비공개 ECR 저장소를 만든 뒤 시작합니다.
 
 ## 2. 2B 롤링에서 자동배포 켜기
 
-`main`에 앱이나 이미지 빌드 파일을 반영하면 ECR에 이미지를 게시합니다. `ECS_LAB_DEPLOY_ENABLED`를 `true`로 설정한 뒤부터 같은 실행에서 ECS Service도 갱신합니다. 수동 실행에서 `image-only`를 선택하면 이미지만 게시합니다.
-
 RDS에 메시지를 저장·조회한 뒤 **GitHub Actions Variables**에 로컬 `.env`의 `ECS_CLUSTER`, `EC2_SERVICE`를 등록하고 `ECS_LAB_DEPLOY_ENABLED=true`를 추가합니다. [롤링 관찰](rolling.md)에서 `main`의 앱 변경으로 자동배포를 시작합니다.
 
 ## 3 이후 · 자동배포 대상을 Fargate로 변경
