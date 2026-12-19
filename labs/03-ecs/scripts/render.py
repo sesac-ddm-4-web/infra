@@ -42,13 +42,11 @@ def task_definition(launch, profile, env):
         },
     }
     if profile == "postgres":
-        db_label = "PostgreSQL on EC2"
         host = ipaddress.IPv4Address(setting(env, "DB_PRIVATE_IP"))
         if not any(host in block for block in PRIVATE_V4):
             raise ValueError("DB_PRIVATE_IP must be a private IPv4 address")
         jdbc_url = f"jdbc:postgresql://{host}:5432/sesac_lab?connectTimeout=3&socketTimeout=5"
     elif profile == "rds":
-        db_label = "Amazon RDS"
         host = setting(env, "RDS_ENDPOINT", RDS_HOST)
         jdbc_url = (
             f"jdbc:postgresql://{host}:5432/sesac_lab?"
@@ -59,7 +57,6 @@ def task_definition(launch, profile, env):
         app["environment"] = [
             {"name": "SPRING_PROFILES_ACTIVE", "value": "postgres"},
             {"name": "DB_URL", "value": jdbc_url},
-            {"name": "DB_LABEL", "value": db_label},
             {"name": "DB_USER", "value": "sesac_app"},
         ]
         app["secrets"] = [{"name": "DB_PASSWORD", "valueFrom": secret}]

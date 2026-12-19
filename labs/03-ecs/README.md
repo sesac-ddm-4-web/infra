@@ -93,7 +93,7 @@ TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 stateless
    TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 postgres
    ~~~
 
-[ECS 콘솔에서 기존 EC2 Service에 새 리비전 적용](ecs-console.md#3-기존-service-갱신)을 마칩니다. **브라우저**에서 `http://<ALB_DNS 값>`을 다시 열고 **실습 메시지 불러오기**를 누릅니다. 입력칸이 열리면 **EC2 DB용 메시지**를 한 건 저장합니다. 화면에 `DB: PostgreSQL on EC2`가 표시되고 목록에 메시지가 보이면 성공입니다. 앱은 사설 PostgreSQL EC2의 5432번 포트에 연결합니다.
+[ECS 콘솔에서 기존 EC2 Service에 새 리비전 적용](ecs-console.md#3-기존-service-갱신)을 마칩니다. **브라우저**에서 `http://<ALB_DNS 값>`을 다시 열고 **실습 메시지 불러오기**를 누릅니다. 입력칸이 열리면 **EC2 DB용 메시지**를 한 건 저장합니다. 목록에 보이면 성공입니다. 앱은 사설 PostgreSQL EC2의 5432번 포트에 연결합니다.
 
 DB 기동 상태를 확인해야 하면 **AWS 콘솔 → EC2 → 내 DB 인스턴스 → Connect → Session Manager**를 엽니다. **Session Manager**는 Systems Manager에서 인스턴스 셸에 접속하는 기능입니다. **DB EC2 셸**에서 부팅 초기화와 PostgreSQL이 각각 `status: done`, `active`인지 확인합니다.
 
@@ -115,7 +115,7 @@ set +a
 TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 rds
 ~~~
 
-[ECS 콘솔에서 새 리비전](ecs-console.md#3-기존-service-갱신)을 적용합니다. **브라우저**에서 `http://<ALB_DNS 값>`을 새로고침하고 **실습 메시지 불러오기**를 누릅니다. 화면에 `DB: Amazon RDS`가 표시되는지 확인합니다. 처음 전환했다면 2A 메시지는 이전 DB에 남고 여기에는 나타나지 않습니다. **RDS용 메시지**를 한 건 저장하고 목록에서 확인합니다.
+[ECS 콘솔에서 새 리비전](ecs-console.md#3-기존-service-갱신)을 적용합니다. **브라우저**에서 `http://<ALB_DNS 값>`을 새로고침하고 **실습 메시지 불러오기**를 누릅니다. 처음 전환했다면 2A 메시지는 이전 DB에 남고 여기에는 나타나지 않습니다. **RDS용 메시지**를 한 건 저장하고 목록에서 확인합니다.
 
 #### 2B 관찰 · ECS on EC2 롤링 배포
 
@@ -130,7 +130,7 @@ export IMAGE_URI='<2B 롤링 실행 Summary의 이미지 digest 주소>'
 TASK_FAMILY="$ECS_CLUSTER-fargate" python3 "$LAB/render.py" task fargate rds
 ~~~
 
-같은 [Task Definition 등록](ecs-console.md#1-task-definition-등록)과 [Service 생성](ecs-console.md#2-service-생성) 절차에서 Fargate 열을 따릅니다. 2B에서 본 롤링 설정을 확인합니다. **브라우저**에서 `http://<ALB_DNS 값>`(80, ECS on EC2)과 `http://<ALB_DNS 값>:8080`(Fargate)을 열고 각각 **실습 메시지 불러오기**를 누릅니다. 두 화면에 `DB: Amazon RDS`가 표시되고 앱 버전과 2B에서 만든 **RDS용 메시지**가 일치하면 성공입니다.
+같은 [Task Definition 등록](ecs-console.md#1-task-definition-등록)과 [Service 생성](ecs-console.md#2-service-생성) 절차에서 Fargate 열을 따릅니다. 2B에서 본 롤링 설정을 확인합니다. **브라우저**에서 `http://<ALB_DNS 값>`(80, ECS on EC2)과 `http://<ALB_DNS 값>:8080`(Fargate)을 열고 각각 **실습 메시지 불러오기**를 누릅니다. 두 화면의 앱 버전과 2B에서 만든 **RDS용 메시지**가 일치하면 성공입니다.
 
 [Actions 배포 대상을 Fargate로 바꿉니다](automation.md#3-이후--자동배포-대상을-fargate로-변경). 이후에도 같은 워크플로가 `main`의 변경을 배포합니다.
 
