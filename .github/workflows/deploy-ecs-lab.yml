@@ -22,7 +22,7 @@ permissions: {}
 
 jobs:
   release:
-    if: ${{ github.ref == 'refs/heads/main' && (inputs.launch_type == 'image-only' || vars.ECS_LAB_DEPLOY_ENABLED == 'true') }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: day3-ecs
@@ -54,7 +54,7 @@ jobs:
           printf 'uri=%s\n' "$IMAGE_URI" >> "$GITHUB_OUTPUT"
           printf 'Image: %s\n' "$IMAGE_URI" >> "$GITHUB_STEP_SUMMARY"
       - name: Roll out to the existing ECS Service
-        if: ${{ inputs.launch_type != 'image-only' }}
+        if: ${{ vars.ECS_LAB_DEPLOY_ENABLED == 'true' && env.LAUNCH_TYPE != 'image-only' }}
         env:
           IMAGE_URI: ${{ steps.image.outputs.uri }}
         run: |
