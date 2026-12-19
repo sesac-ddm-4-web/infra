@@ -11,14 +11,14 @@ AWS 콘솔과 GitHub 웹에서 실습합니다. [도입](#도입--브라우저�
 | [2B](#2b--s3로-jar-전달하기) | [비공개 S3 버킷과 권한 설정](automation.md#2b--비공개-s3-버킷과-권한-설정) 후 JAR 전달 | S3에 v1 JAR가 생기고 EC2가 내려받음 |
 | [3](#3--run-command로-배포하고-롤백하기) | [Run Command 연결](automation.md#3--run-command-연결) 후 v2 배포와 v1 롤백 | 인사말은 돌아가고 메시지는 남음 |
 
-강사가 안내한 원본을 [GitHub Import](https://github.com/new/import)로 가져와 **내 공개 실습 저장소**를 만듭니다. 기본 브랜치 `main`에 `backend/`, `frontend/`, `labs/01-ec2/`, `.github/workflows/`가 있어야 합니다. GitHub의 **Settings → Actions → General**에서 Actions를 허용하고 배정된 AWS 계정·리전·서브넷을 확인합니다.
+실습 원본을 [GitHub Import](https://github.com/new/import)로 가져와 **내 공개 실습 저장소**를 만듭니다. 기본 브랜치 `main`에 `backend/`, `frontend/`, `labs/01-ec2/`, `.github/workflows/`가 있어야 합니다. GitHub의 **Settings → Actions → General**에서 Actions를 허용하고 내 AWS 계정과 사용할 리전을 확인합니다.
 
 ### 도입 · 브라우저가 데이터를 읽는 곳
 
 이 단계는 GitHub·Supabase·Vercel의 **웹 화면**에서 진행합니다. 학생이 Vercel CLI를 설치하거나 빌드 명령을 직접 실행할 필요는 없습니다.
 
 1. **Supabase Dashboard** → **SQL Editor**에서 [supabase.sql](supabase.sql)을 실행합니다. 공개해도 되는 예시 데이터만 쓰고, **RLS(Row Level Security: 어떤 행을 읽거나 쓸 수 있는지를 제어하는 정책)**로 비로그인 사용자의 읽기만 허용합니다. **Connect**에서 Project URL과 `sb_publishable_`로 시작하는 Publishable key를 확인합니다. 공개 키는 **Settings → API Keys**에서도 확인할 수 있습니다.
-2. **Vercel Dashboard** → **Add New → Project**에서 공개 실습용 GitHub 저장소를 가져옵니다. Vercel Hobby는 GitHub 조직의 비공개 저장소를 배포할 수 없으므로, 수업에서는 강사가 안내한 공개 실습용 복제본을 사용합니다. 원본을 공개로 전환하지 않습니다. **Root Directory는 저장소 루트**, **Framework Preset은 Other**로 둡니다. 빌드 명령과 출력 폴더는 루트의 [`vercel.json`](../../vercel.json)이 지정합니다.
+2. **Vercel Dashboard** → **Add New → Project**에서 공개 실습용 GitHub 저장소를 가져옵니다. Vercel Hobby는 GitHub 조직의 비공개 저장소를 배포할 수 없으므로, 내 계정에 만든 공개 실습용 저장소를 사용합니다. 원본을 공개로 전환하지 않습니다. **Root Directory는 저장소 루트**, **Framework Preset은 Other**로 둡니다. 빌드 명령과 출력 폴더는 루트의 [`vercel.json`](../../vercel.json)이 지정합니다.
 3. **Vercel의 프로젝트 생성 화면 → Environment Variables**에 아래 값을 입력하고 **Deploy**를 누릅니다. 기존 프로젝트라면 **Settings → Environment Variables**에서 **Production**에 저장하고, **Deployments**에서 Production 배포를 **Redeploy**합니다. 저장만으로 기존 배포에 반영되지는 않습니다.
 
    | 환경 변수 이름 | Vercel에 입력할 값 |
@@ -37,12 +37,12 @@ AWS 콘솔과 GitHub 웹에서 실습합니다. [도입](#도입--브라우저�
 
    | 항목 | 설정 |
    |---|---|
-   | AMI / 유형 | Amazon Linux 2023 (x86_64), 안내받은 인스턴스 유형 |
+   | AMI / 유형 | Amazon Linux 2023 (x86_64), 예: t3.medium |
    | Key pair | Proceed without a key pair |
-   | 네트워크 | 지정 공개 서브넷, 공인 IPv4 자동 할당 켜기 |
+   | 네트워크 | 공개 서브넷, 공인 IPv4 자동 할당 켜기 |
    | 보안 그룹 | Custom TCP 8080 → My IP. 22와 5432는 닫아 둡니다. |
-   | 스토리지 | 안내받은 크기, Delete on termination 켜기 |
-   | Advanced details → IAM instance profile | Session Manager용으로 안내받은 EC2 역할. 직접 구성할 경우 IAM에서 AWS service → EC2를 선택하고 `AmazonSSMManagedInstanceCore`를 붙입니다. |
+   | 스토리지 | 예: gp3 16 GiB, Delete on termination 켜기 |
+   | Advanced details → IAM instance profile | IAM에서 AWS service → EC2를 선택해 역할을 만들고 `AmazonSSMManagedInstanceCore`를 붙인 뒤 해당 역할을 선택합니다. |
 
 2. 상태 검사 통과 후 **Connect → Session Manager → Connect**로 접속합니다. **Session Manager**는 AWS 콘솔에서 EC2 터미널을 여는 기능입니다. 인스턴스 ID와 공인 IPv4를 기록합니다.
 3. **EC2의 Session Manager 셸**에서 Git, JDK 21(Java 개발 도구), SSH 클라이언트를 설치합니다. `javac 21…`이 출력되면 설치가 끝난 것입니다. **SSH**는 암호화된 연결로 원격 시스템에 접속하는 방법입니다. 여기서는 EC2가 GitHub에서 소스를 받을 때 사용합니다.
@@ -140,4 +140,4 @@ done
 
 1. **GitHub**에서 실행 종료를 확인한 뒤 실습용 Actions 변수 `EC2_DEPLOY_STAGE`, `AWS_REGION`, `S3_BUCKET`, `SSM_DOC`, `INSTANCE_ID`와 `day1-ec2` 환경을 삭제합니다. 계정의 **SSH and GPG keys**에서 0A 실습용으로 새로 등록한 `sesac-day1-ec2` 키도 삭제합니다.
 2. **AWS 콘솔**에서 내 인스턴스 ID를 대조한 뒤 종료합니다. 상태가 `Terminated`이고 불필요한 볼륨과 보안 그룹이 남지 않았는지 확인합니다.
-3. **IAM → Users → 실습 사용자 → Security credentials**에서 실습용 **액세스 키를 삭제**합니다. 직접 만든 실습 사용자와 Run Command 문서를 삭제하고, 2B에서 만든 S3 버킷을 비운 뒤 삭제합니다. 직접 만든 EC2 역할도 정리합니다. 배정 자원의 회수는 강사 안내를 따릅니다.
+3. **IAM → Users → 실습 사용자 → Security credentials**에서 실습용 **액세스 키를 삭제**합니다. 직접 만든 실습 사용자와 Run Command 문서를 삭제하고, 2B에서 만든 S3 버킷을 비운 뒤 삭제합니다. 직접 만든 EC2 역할도 정리합니다.

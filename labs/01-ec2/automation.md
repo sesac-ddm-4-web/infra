@@ -37,7 +37,7 @@ bash labs/01-ec2/ssh/setup.sh '<EC2 공인 IPv4>'
 
 개인 키를 복사할 때 화면 공유를 끕니다. 키를 새로 만들었다면 저장 후 **같은 CloudShell**에서 `rm -f -- "$KEY_DIR/key" "$KEY_DIR/key.pub"`와 `rmdir -- "$KEY_DIR"`를 실행합니다.
 
-**AWS 콘솔 → EC2 → Security Groups → Inbound rules**에서 **SSH(TCP 22)**를 추가합니다. 강사가 고정 러너의 IP 대역을 안내했다면 **Custom**에 해당 대역을 넣습니다. 기본 GitHub 호스팅 러너로 실습하는 계정에서는 출발지 IP가 바뀔 수 있으므로 **1~2B 실습 시간에만** `Anywhere-IPv4 (0.0.0.0/0)`를 사용합니다. 실습을 멈추거나 2B가 끝나면 이 규칙을 삭제합니다.
+**AWS 콘솔 → EC2 → Security Groups → Inbound rules**에서 **SSH(TCP 22)**를 추가합니다. 고정 IP 러너를 사용한다면 **Custom**에 해당 대역을 넣습니다. 기본 GitHub 호스팅 러너로 실습하는 계정에서는 출발지 IP가 바뀔 수 있으므로 **1~2B 실습 시간에만** `Anywhere-IPv4 (0.0.0.0/0)`를 사용합니다. 실습을 멈추거나 2B가 끝나면 이 규칙을 삭제합니다.
 
 GitHub 환경 비밀 두 개와 `EC2_HOST`를 확인합니다. **이어서 진행** · [README에서 1단계 배포 실행](README.md#1-배포-실행)
 
@@ -45,12 +45,12 @@ GitHub 환경 비밀 두 개와 `EC2_HOST`를 확인합니다. **이어서 진�
 
 ## 2B · 비공개 S3 버킷과 권한 설정
 
-**IAM**은 AWS 리소스의 접근 권한을 관리합니다. **액세스 키**는 Actions가 AWS API를 호출할 때 쓰는 자격 증명입니다. 강사가 버킷과 권한을 준비했다면 배정값으로 4번부터 진행합니다.
+**IAM**은 AWS 리소스의 접근 권한을 관리합니다. **액세스 키**는 Actions가 AWS API를 호출할 때 쓰는 자격 증명입니다.
 
 1. **AWS 콘솔 → S3 → Buckets → Create bucket**에서 EC2와 같은 리전에 버킷을 만듭니다. 고유한 이름을 지정하고 **Block all public access**를 켠 상태로 둡니다.
 2. **IAM → Users → Create user**에서 Actions 전용 실습 사용자를 만듭니다. 콘솔 접속은 선택하지 않습니다. **사용자 → Permissions → Add permissions → Create inline policy**에서 **S3 → PutObject**를 허용합니다.
 3. **IAM → Roles**에서 0A의 EC2 역할을 열고 같은 방식으로 **S3 → GetObject**를 허용합니다. 두 권한의 **Resources → Specific → object → Add ARN**에 같은 `arn:aws:s3:::<BUCKET>/releases/*/app.jar`를 넣습니다. `<BUCKET>`은 내 버킷 이름입니다.
-4. **IAM → Users → 실습 사용자 → Security credentials → Create access key**에서 **Application running outside AWS**를 선택합니다. 새 키의 ID와 비밀 키를 **GitHub → Settings → Environments → day1-ec2 → Environment secrets**에 등록합니다. 키까지 배정받았다면 배정된 키를 등록합니다.
+4. **IAM → Users → 실습 사용자 → Security credentials → Create access key**에서 **Application running outside AWS**를 선택합니다. 새 키의 ID와 비밀 키를 **GitHub → Settings → Environments → day1-ec2 → Environment secrets**에 등록합니다.
 
    | 이름 | 값 |
    |---|---|
