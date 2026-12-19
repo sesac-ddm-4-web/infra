@@ -1,6 +1,6 @@
 # 2회차 · EC2와 자동배포 연결
 
-4A에서 새 EC2를 준비하고 4B에서도 같은 인스턴스와 DB를 사용합니다. 이미 GHCR로 준비했다면 [기존 EC2 전환](#기존-ec2를-docker-hub로-전환)부터 진행합니다.
+4A에서 새 EC2를 준비하고 4B에서도 같은 인스턴스와 DB를 사용합니다. 이전 레지스트리로 배포를 설정했다면 [기존 EC2 전환](#기존-ec2를-docker-hub로-전환)부터 진행합니다.
 
 ## 0. AWS 콘솔에서 EC2 준비
 
@@ -8,12 +8,12 @@
 
    | 항목 | 설정 |
    |---|---|
-   | AMI / 유형 | Amazon Linux 2023 (x86_64), 안내받은 유형 |
+   | AMI / 유형 | Amazon Linux 2023 (x86_64), 예: t3.small |
    | 키 페어 | Proceed without a key pair |
-   | 네트워크 | 지정 공개 서브넷, 공인 IPv4 자동 할당 켜기 |
+   | 네트워크 | 공개 서브넷, 공인 IPv4 자동 할당 켜기 |
    | 보안 그룹 | 인바운드 8080 → My IP. 22와 5432는 닫아 둡니다. |
    | 스토리지 | Delete on termination 켜기 |
-   | IAM instance profile | Session Manager용 EC2 역할. 직접 만들면 `AmazonSSMManagedInstanceCore`를 붙입니다. |
+   | IAM instance profile | IAM에서 AWS service → EC2로 역할을 만들고 `AmazonSSMManagedInstanceCore`를 붙인 뒤 선택합니다. |
 
 2. 상태 검사 통과 후 **Connect → Session Manager → Connect**로 접속합니다. 인스턴스 ID와 공인 IPv4를 기록합니다.
 
@@ -97,7 +97,7 @@ sudo docker exec sesac-day2-db sh -c \
 **SSM Run Command**는 Systems Manager에서 EC2에 작업을 지시하는 기능입니다. Actions의 **IAM 사용자**는 지시를 보내고 결과를 읽습니다. [0에서 지정한 EC2 역할](#0-aws-콘솔에서-ec2-준비)은 인스턴스에 연결됩니다.
 
 1. **AWS 콘솔 → Systems Manager → Documents → Create document → Command or Session**에서 유형 **Command**, 형식 **YAML**을 선택합니다. `sesac-day2-deploy-<내실습ID>`처럼 이름을 정하고 [Day 2 배포 문서](deploy-ec2.yml)의 전체 내용을 넣어 생성합니다.
-2. **AWS 콘솔 → IAM → Users**에서 강사가 배정한 실습 사용자를 열거나, Day 1 때 삭제했다면 `sesac-day2-actions-<내실습ID>`처럼 새 사용자를 만듭니다. 새 사용자의 콘솔 액세스는 끈 상태로 둡니다. **Permissions → Add permissions → Create inline policy → JSON**에 [Run Command 권한 예제](../01-ec2/iam/github-run-command-permissions.json)를 넣고 다음 값을 모두 바꾼 뒤 `sesac-day2-run-command`처럼 이름을 지어 저장합니다.
+2. **AWS 콘솔 → IAM → Users**에서 내 실습 사용자를 열거나, 기존 사용자가 없다면 `sesac-day2-actions-<내실습ID>`처럼 새 사용자를 만듭니다. 새 사용자의 콘솔 액세스는 끈 상태로 둡니다. **Permissions → Add permissions → Create inline policy → JSON**에 [Run Command 권한 예제](../01-ec2/iam/github-run-command-permissions.json)를 넣고 다음 값을 모두 바꾼 뒤 `sesac-day2-run-command`처럼 이름을 지어 저장합니다.
 
    | 자리 표시자 | 입력 |
    |---|---|

@@ -13,7 +13,7 @@
 
 ### 시작 전
 
-강사가 안내한 2회차 코드를 **내 실습 저장소의 `main`**에 준비합니다. 로컬에 복제하고 **저장소 루트**에서 시작합니다. Docker Desktop 또는 Docker Engine과 Compose v2가 필요합니다. 명령은 **로컬 Bash 터미널**에서 실행합니다. Windows에서는 Docker Desktop을 연결한 WSL의 Bash를 사용합니다. 2B에는 로컬 JDK 21도 필요합니다.
+2회차 코드를 **내 실습 저장소의 `main`**에 준비합니다. 로컬에 복제하고 **저장소 루트**에서 시작합니다. Docker Desktop 또는 Docker Engine과 Compose v2가 필요합니다. 명령은 **로컬 Bash 터미널**에서 실행합니다. Windows에서는 Docker Desktop을 연결한 WSL의 Bash를 사용합니다. 2B에는 로컬 JDK 21도 필요합니다.
 
 ~~~bash
 docker info
@@ -146,7 +146,7 @@ compose=(docker compose -p sesac-day2 --env-file labs/02-docker/.env -f labs/02-
 3. **4A·4B를 진행했다면** EC2와 AWS 배포 설정을 정리합니다.
 
    - **EC2를 계속 쓸 때** 내 인스턴스의 Session Manager 셸에서 `sudo docker stop sesac-day2-app sesac-day2-db`로 실행 중인 컨테이너를 멈춥니다. 다시 실습할 때는 `sudo docker start sesac-day2-db sesac-day2-app`을 실행합니다. EC2의 메시지까지 지우려면 앱·DB 컨테이너를 삭제한 뒤 `sudo docker volume rm sesac-day2-db`를 실행합니다.
-   - **EC2 사용을 마칠 때** 직접 만든 인스턴스의 ID를 대조한 뒤 AWS 콘솔에서 종료합니다. 상태가 `Terminated`로 바뀌면 남은 실습용 EBS 볼륨과 보안 그룹도 확인합니다. 강사가 배정한 리소스는 강사 안내에 따라 반납합니다.
-   - **SSM·IAM**에서 Day 2 Run Command 문서와 이 실습을 위해 추가한 인라인 정책을 삭제합니다. Day 2에서 새로 발급한 액세스 키와 실습 전용 사용자를 삭제하고, 직접 만든 EC2 역할은 연결된 다른 인스턴스가 없을 때 정리합니다. 배정받은 자격 증명은 강사 안내에 따릅니다.
+   - **EC2 사용을 마칠 때** 직접 만든 인스턴스의 ID를 대조한 뒤 AWS 콘솔에서 종료합니다. 상태가 `Terminated`로 바뀌면 남은 실습용 EBS 볼륨과 보안 그룹도 확인합니다.
+   - **SSM·IAM**에서 Day 2 Run Command 문서와 이 실습을 위해 추가한 인라인 정책을 삭제합니다. Day 2에서 새로 발급한 액세스 키와 실습 전용 사용자를 삭제하고, 직접 만든 EC2 역할은 연결된 다른 인스턴스가 없을 때 정리합니다.
    - **GitHub → 내 계정 Settings → SSH and GPG keys**에서 이 실습용으로 새로 등록한 `sesac-day2-ec2` 키를 삭제합니다. `day1-ec2` 환경의 실습 키와 `AWS_REGION`, `INSTANCE_ID`는 다른 실습에서 사용 중인지 확인한 뒤 정리합니다.
    - **Docker Hub**에서 다른 실습이나 배포가 내 `sesac-day2` 이미지를 사용하지 않으면 저장소를 정리합니다. 실습 전용 토큰을 폐기하고 GitHub의 `DOCKERHUB_TOKEN` 시크릿과 `DOCKERHUB_USERNAME` 변수를 삭제합니다.
