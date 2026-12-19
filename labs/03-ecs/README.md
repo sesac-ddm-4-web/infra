@@ -143,10 +143,37 @@ TASK_FAMILY="$ECS_CLUSTER-fargate" python3 "$LAB/render.py" task fargate rds
 
 ### 4. Terraform 모의 계획 비교 · 전원
 
-**Terraform**은 인프라를 코드로 정의하고 `plan`으로 바뀔 항목을 보여 줍니다. **로컬 PC**에서 Terraform 1.12로 [모의 계획](terraform/tests/architecture.tftest.hcl)을 실행합니다. `init`은 공급자를 내려받고, 모의 계획에는 AWS 인증이 필요 없습니다.
+**Terraform**은 인프라를 코드로 정의하고 `plan`으로 바뀔 항목을 보여 줍니다.
+
+#### Terraform 설치
+
+**로컬 PC**에서 [Terraform 1.12.2 공식 다운로드](https://releases.hashicorp.com/terraform/1.12.2/)를 열고 운영체제에 맞는 ZIP을 받습니다. 실습 검증에서 사용하는 버전입니다.
+
+- **macOS**는 Apple Silicon이면 `darwin_arm64`, Intel이면 `darwin_amd64`를 받습니다.
+- **Windows**는 64비트 Intel·AMD PC라면 `windows_amd64`를 받습니다.
+- **Linux**는 Intel·AMD 64비트면 `linux_amd64`, ARM 64비트면 `linux_arm64`를 받습니다.
+
+macOS·Linux에서는 ZIP을 풀어 나온 `terraform` 파일을 홈 폴더 아래 `.local/bin`에 넣습니다. 폴더가 없다면 `mkdir -p "$HOME/.local/bin"`으로 만든 뒤, 실습을 진행할 Bash 터미널에서 아래 명령을 실행합니다.
+
+~~~bash
+export PATH="$HOME/.local/bin:$PATH"
+~~~
+
+Windows에서는 ZIP을 풀어 `terraform.exe`가 들어 있는 폴더를 **사용자 환경 변수 → Path**에 추가하고 실습용 Bash를 다시 엽니다.
+
+실습에 사용할 **로컬 Bash**에서 설치를 확인합니다.
 
 ~~~bash
 terraform version
+~~~
+
+`Terraform v1.12.2`가 표시되면 모의 계획으로 넘어갑니다.
+
+#### 모의 계획 실행
+
+**로컬 Bash에서 저장소 루트**로 이동한 뒤 [모의 계획](terraform/tests/architecture.tftest.hcl)을 실행합니다. `init`은 AWS 공급자를 내려받고, 모의 계획에는 AWS 인증이 필요 없습니다.
+
+~~~bash
 iac() { terraform -chdir=labs/03-ecs/terraform "$@"; }
 iac init -backend=false -input=false
 iac test -no-color -verbose
