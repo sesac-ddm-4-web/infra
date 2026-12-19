@@ -196,15 +196,27 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
 
 1. **RDS → Databases → 내 DB → Connectivity & security**에서 **Endpoint**를 복사합니다. 아래 CloudShell 명령에서 같은 주소를 사용하고, ECS에 연결할 때 쓸 로컬 `labs/03-ecs/.env`의 `RDS_ENDPOINT=` 뒤에도 이 주소를 넣습니다.
 2. 실습 리전의 AWS 콘솔에서 **CloudShell → + → Create VPC environment**를 엽니다. 이름은 `sesac-d3-rds-init`, VPC는 실습 VPC, 서브넷은 NAT 경로가 있는 실습 **사설 서브넷 한 곳**, 보안 그룹은 기존 **`sesac-d3-task`**를 선택합니다. `sesac-d3-rds`는 이 그룹에서 오는 PostgreSQL 5432 연결을 이미 허용합니다. **Create**를 누른 뒤 새 환경 탭의 터미널을 사용합니다. [CloudShell VPC 환경 생성](https://docs.aws.amazon.com/cloudshell/latest/userguide/creating-vpc-environment.html)
-3. **CloudShell**에서 아래 명령을 실행합니다. `PGHOST`에는 1번에서 복사한 주소를 넣습니다.
+3. **CloudShell**에서 `psql`을 설치합니다. 설치가 끝나고 프롬프트가 돌아오면 다음 명령으로 넘어갑니다.
 
    ~~~bash
    sudo dnf install -y postgresql16
-   curl -fsSLo "$HOME/rds-ca-bundle.pem" https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+   ~~~
 
+   같은 탭에서 RDS 인증서를 내려받습니다.
+
+   ~~~bash
+   curl -fsSLo "$HOME/rds-ca-bundle.pem" https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+   ~~~
+
+   다운로드가 끝나면 같은 탭에서 접속 설정을 별도로 실행합니다. `PGHOST`에는 1번에서 복사한 주소를 넣습니다.
+
+   ~~~bash
    export PGHOST='<내 RDS Endpoint>' PGPORT=5432 PGDATABASE=sesac_lab
    export PGSSLMODE=verify-full PGSSLROOTCERT="$HOME/rds-ca-bundle.pem" PGCONNECT_TIMEOUT=5
+   printf '%s\n' "$PGHOST"
    ~~~
+
+   출력에 내 RDS 주소가 표시되면 다음 단계로 넘어갑니다.
 
 4. **RDS → Databases → 내 DB → Configuration → Master Credentials ARN**에서 관리자 Secret을 엽니다. 필요하면 ARN으로 **Secrets Manager**에서 해당 Secret을 찾습니다. **Retrieve secret value(보안 암호 값 검색)**를 눌러 `password` 값을 확인합니다. **CloudShell**에서 아래 명령을 실행한 뒤 비밀번호 입력창에 이 값을 넣습니다. 접속하면 `sesac_lab=>`이 표시됩니다.
 
