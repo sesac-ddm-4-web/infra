@@ -4,12 +4,9 @@
 
 ## 1. Task Definition 등록
 
-**ECS → Task definitions → Create new task definition → Create new task definition with JSON**을 엽니다. 학생 README의 해당 단계에서 출력한 JSON을 붙여넣고 등록합니다. 2A·2B에서는 기존 EC2 Task Definition의 **Create new revision with JSON**을 사용합니다.
+**ECS → Task definitions → Create new task definition → Create new task definition with JSON**을 엽니다. 실습 1·3에서 출력한 JSON을 붙여넣고 등록합니다. 이미 만든 Service의 DB 설정을 바꾸는 2A·2B는 [3번](#3-기존-service-갱신)부터 진행합니다.
 
-JSON에서 이미지 주소, `8080` 컨테이너 포트, `executionRoleArn`(ECS가 이미지를 받고 로그·Secret을 읽는 역할)을 확인합니다. 2A·2B·3의 JSON에서는 DB 연결 URL과 `DB_PASSWORD` Secret 참조도 확인합니다.
-
-- Service를 처음 만드는 1·3은 [Service 생성](#2-service-생성)으로 갑니다.
-- Service의 DB 설정을 바꾸는 2A·2B는 [기존 Service 갱신](#3-기존-service-갱신)으로 갑니다.
+JSON에서 이미지 주소, `8080` 컨테이너 포트, `executionRoleArn`(ECS가 이미지를 받고 로그·Secret을 읽는 역할)을 확인합니다. 실습 3의 JSON에서는 DB 연결 URL과 `DB_PASSWORD` Secret 참조도 확인합니다. 등록이 끝나면 [Service 생성](#2-service-생성)으로 갑니다.
 
 ## 2. Service 생성
 
@@ -30,6 +27,15 @@ Service가 준비되면 Task 한 개가 `Running`이며 대상 그룹에서 `Hea
 
 ## 3. 기존 Service 갱신
 
-**ECS → Clusters → 내 클러스터 → Services → EC2 Service → Update**에서 방금 등록한 EC2 리비전을 선택하고 적용합니다. 네트워크와 대상 그룹은 기존 값을 사용합니다. **Deployments**에서 새 리비전으로 안정화되면 확인합니다.
+### 새 Task Definition 리비전 등록
+
+1. **ECS → Task definitions**에서 기존 `<클러스터>-ec2`를 엽니다. 현재 사용 중인 리비전을 선택하고 **Create new revision → Create new revision with JSON**을 누릅니다.
+2. JSON 편집기의 내용을 2A 또는 2B에서 출력한 **Task Definition JSON 전체**로 교체합니다. `family`가 기존 `<클러스터>-ec2`인지 확인합니다. `DB_URL`에는 이번 단계의 DB 주소가, `DB_PASSWORD`에는 앱 Secret 참조가 들어 있는지 확인한 뒤 **Create**를 누릅니다.
+3. 리비전 목록에서 새 번호를 확인합니다. 예를 들어 `sesac-d3-ec2:2` 다음에 `sesac-d3-ec2:3`이 생겼다면 아래에서 `3`을 선택합니다. [AWS의 Task Definition 리비전 등록 안내](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/update-task-definition-console-v2.html)
+
+### 기존 EC2 Service에 적용
+
+1. **ECS → Clusters → 내 클러스터 → Services → EC2 Service → Update**를 엽니다. **Task definition**에서 기존 `<클러스터>-ec2`와 방금 등록한 **Revision** 번호를 선택합니다.
+2. 기존 네트워크와 대상 그룹 설정을 사용하고 **Update**를 누릅니다. **Deployments**에서 선택한 리비전의 배포가 완료되고 **Tasks**에서 새 Task 한 개가 `Running`이면 앱에서 DB 연결을 확인합니다. [AWS의 Service 갱신 안내](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/update-service-console-v2.html)
 
 **이어서 진행** · [2A PostgreSQL 메시지 확인](README.md#2a-내-사설-서브넷에-postgresql-ec2-만들기) 또는 [2B RDS 메시지 확인](README.md#2b-같은-ecs-service를-내-rds로-전환)

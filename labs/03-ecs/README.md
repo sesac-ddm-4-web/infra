@@ -106,9 +106,12 @@ sudo systemctl is-active postgresql
 
 **RDS**는 AWS가 백업·패치 등 DB 운영을 맡는 서비스입니다. [내 RDS를 생성하고 콘솔의 CloudShell에서 초기화](instructor.md#2b-내-rds-postgresql-생성과-초기화)한 뒤 **AWS 콘솔 → RDS → Databases**에서 DB가 `Available`, 공개 접근 `No`인지 확인합니다. **Connectivity & security**의 호스트 이름과 `.env`의 `RDS_ENDPOINT`가 같은지 봅니다. 같은 앱 Secret을 사용합니다.
 
-**로컬 PC**에서 RDS 연결을 포함한 Task Definition JSON을 출력합니다. `.env`에서 값을 바꿨다면 2A와 같이 파일을 다시 읽습니다. 앱은 RDS의 호스트 이름과 TLS 인증서를 검증합니다.
+2A에서 사용한 **로컬 Bash 터미널**로 돌아와 저장소 루트에서 아래 명령을 실행합니다. `.env`를 다시 읽어 방금 입력한 `RDS_ENDPOINT`를 반영하고, RDS 연결을 포함한 Task Definition JSON을 출력합니다. 앱은 RDS의 호스트 이름과 TLS 인증서를 검증합니다.
 
 ~~~bash
+set -a
+source labs/03-ecs/.env
+set +a
 TASK_FAMILY="$ECS_CLUSTER-ec2" python3 "$LAB/render.py" task ec2 rds
 ~~~
 
