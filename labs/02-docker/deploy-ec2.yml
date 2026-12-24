@@ -1,0 +1,68 @@
+schemaVersion: '2.2'
+description: Pull the Day 2 release and replace the Spring container on EC2.
+parameters:
+  Image:
+    type: String
+    description: The public Docker Hub image tagged for this Actions run.
+    interpolationType: ENV_VAR
+    allowedPattern: '^docker\.io/[a-z0-9_-]+/sesac-day2:[a-f0-9]{40}-[0-9]+-[0-9]+$'
+mainSteps:
+  - action: aws:runShellScript
+    name: deployApp
+    inputs:
+      timeoutSeconds: '180'
+      runCommand:
+        - |
+          #!/bin/bash
+          set -euo pipefail
+          cd /opt/sesac-day2
+          exec 9>deploy.lock
+          flock -w 5 9
+
+          image=${SSM_Image:?Update SSM Agent to enable ENV_VAR parameters}
+          test -s app.env
+          test "$(docker inspect --format '{{.State.Running}}' sesac-day2-db)" = true
+          docker pull "$image"
+
+          app=sesac-day2-app
+          previous=sesac-day2-app-previous
+
+          restore_previous() {
+            docker rm -f "$app" >/dev/null 2>&1 || true
+            if docker container inspect "$previous" >/dev/null 2>&1; then
+              docker rename "$previous" "$app"
+              docker start "$app"
+            fi
+          }
+          # Recover a replacement interrupted before it passed the health check.
+          if docker container inspect "$previous" >/dev/null 2>&1; then
+            restore_previous
+          fi
+          if docker container inspect "$app" >/dev/null 2>&1; then
+            docker rename "$app" "$previous"
+            trap 'restore_previous' EXIT
+            docker stop "$previous" >/dev/null
+          fi
+          trap 'docker logs --tail 40 "$app" >&2 || true; restore_previous' EXIT
+          trap 'exit 1' TERM INT
+          docker run -d --name "$app" --restart unless-stopped \
+            --network sesac-day2 --publish 8080:8080 --env-file app.env \
+            -e SPRING_PROFILES_ACTIVE=postgres \
+            -e 'DB_URL=jdbc:postgresql://sesac-day2-db:5432/sesac_lab?connectTimeout=3&socketTimeout=5' \
+            -e DB_USER=sesac_app "$image"
+
+          tag=${image##*:}
+          for _ in {1..30}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:8080/api/messages >/dev/null 2>&1 &&
+               [[ "$(curl -fsS --max-time 2 http://127.0.0.1:8080/version)" == "${tag%%-*}" ]]; then
+              trap - EXIT
+              if docker container inspect "$previous" >/dev/null 2>&1; then
+                docker rm "$previous"
+              fi
+              echo "Deployed $image and verified PostgreSQL access."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'The new container did not serve the expected release with PostgreSQL.' >&2
+          exit 1

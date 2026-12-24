@@ -1,0 +1,117 @@
+name: "02 · Docker lab CI/CD"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - ".dockerignore"
+      - "labs/02-docker/Dockerfile"
+      - ".github/workflows/publish-docker-lab.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: day2-ec2-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' && vars.DAY2_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    env:
+      BUILDER: ${{ vars.DAY2_BUILDER || 'dockerfile' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: ${{ env.BUILDER == 'jib' }}
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Publish the tested image to Docker Hub
+        id: publish
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          : "${DOCKERHUB_USERNAME:?Set the DOCKERHUB_USERNAME Actions variable}"
+          : "${DOCKERHUB_TOKEN:?Set the DOCKERHUB_TOKEN Actions secret}"
+          repo="docker.io/${DOCKERHUB_USERNAME,,}/sesac-day2"
+          image="$repo:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          case "$BUILDER" in
+            dockerfile)
+              docker build --platform linux/amd64 -f labs/02-docker/Dockerfile \
+                --build-arg "APP_REVISION=$GITHUB_SHA" \
+                --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+                -t "$image" .
+              docker push "$image"
+              ;;
+            jib)
+              cd backend
+              ./gradlew --no-daemon "-PappRevision=$GITHUB_SHA" -PjibArch=amd64 \
+                "-Djib.to.image=$image" \
+                "-Djib.container.labels=org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+                test jib
+              ;;
+            *) echo 'DAY2_BUILDER must be dockerfile or jib.' >&2; exit 2 ;;
+          esac
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+          printf 'Published %s using %s\n' "$image" "$BUILDER"
+          printf 'Pull image with:\n\n    docker pull %s\n' "$image" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: publish
+    if: ${{ vars.DAY2_SSM_DOC != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: day1-ec2
+    permissions: {}
+    steps:
+      - name: Authenticate to AWS for Run Command
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy the published image on EC2
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          DAY2_SSM_DOC: ${{ vars.DAY2_SSM_DOC }}
+        run: |
+          command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" \
+            --document-name "$DAY2_SSM_DOC" --timeout-seconds 60 --parameters "Image=$IMAGE" \
+            --query Command.CommandId --output text)
+          echo "SSM CommandId: $command_id"
+          args=(--command-id "$command_id" --instance-id "$INSTANCE_ID")
+          deadline=$((SECONDS + 270))
+          while (( SECONDS < deadline )); do
+            if result=$(aws ssm get-command-invocation "${args[@]}" \
+                --query '{Status:Status,Details:StatusDetails,Output:StandardOutputContent,Error:StandardErrorContent}' \
+                --output json 2>&1); then
+              status=$(jq -r '.Status' <<< "$result")
+              case "$status" in
+                Pending|InProgress|Delayed|Cancelling) ;;
+                *)
+                  printf '%s\n' "$result"
+                  test "$status" = Success
+                  exit
+                  ;;
+              esac
+            elif [[ "$result" != *'(InvocationDoesNotExist)'* ]]; then
+              printf '%s\n' "$result" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::SSM command $command_id did not finish within 270 seconds."
+          exit 1
