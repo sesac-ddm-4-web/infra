@@ -8,3 +8,9 @@ backend/src/main/resources/version.txt
 ppt/
 /AGENTS.md
 /dist/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
