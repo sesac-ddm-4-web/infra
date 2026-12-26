@@ -25,7 +25,7 @@ class DemoController {
 
     @GetMapping("/api/hello")
     Map<String, String> hello() {
-        return Map.of("message", "Hello, SESAC! v3");
+        return Map.of("message", "Hello, SESAC! v4");
     }
 
     @GetMapping("/health")
