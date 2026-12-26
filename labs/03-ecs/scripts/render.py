@@ -66,7 +66,7 @@ def task_definition(launch, profile, env):
         "requiresCompatibilities": [launch.upper()],
         "runtimePlatform": {"cpuArchitecture": "X86_64", "operatingSystemFamily": "LINUX"},
         "cpu": "512",
-        "memory": "1024",
+        "memory": "768" if launch == "ec2" else "1024",
         "executionRoleArn": setting(env, "TASK_EXECUTION_ROLE_ARN", r"arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9/_+=.@-]+"),
         "containerDefinitions": [app],
     }

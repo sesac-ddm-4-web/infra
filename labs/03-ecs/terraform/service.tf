@@ -64,7 +64,7 @@ resource "aws_ecs_task_definition" "app" {
   requires_compatibilities = ["EC2"]
   network_mode             = "awsvpc"
   cpu                      = 512
-  memory                   = 1024
+  memory                   = 768
   execution_role_arn       = aws_iam_role.execution.arn
   container_definitions    = jsonencode([local.app_container])
   runtime_platform {

@@ -149,7 +149,7 @@ VPC는 실습에서 쓸 AWS 네트워크입니다. 가용 영역(AZ) 두 곳에 
    |---|---|
    | Provisioning model | **On-demand** |
    | Container instance AMI / Operating system and architecture | ECS 콘솔 목록에서 **Amazon Linux 2023, x86_64** 선택 |
-   | EC2 instance type | `t3.medium` |
+   | EC2 instance type | `t3.small` |
    | EC2 instance role | 앞에서 만든 `sesac-d3-ecs-host` |
    | Capacity | **Minimum 1, Maximum 1**. **Desired**가 표시되면 **1** |
    | SSH key pair | 키 페어 없이 진행 |

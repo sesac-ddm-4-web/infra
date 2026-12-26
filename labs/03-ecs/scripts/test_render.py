@@ -23,6 +23,7 @@ class RenderTest(unittest.TestCase):
         })
         self.assertEqual(task["requiresCompatibilities"], ["EC2"])
         self.assertEqual(task["networkMode"], "awsvpc")
+        self.assertEqual((task["cpu"], task["memory"]), ("512", "768"))
         app = task["containerDefinitions"][0]
         self.assertEqual(app["portMappings"][0]["containerPort"], 8080)
         self.assertNotIn("secrets", app)

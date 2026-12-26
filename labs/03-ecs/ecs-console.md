@@ -6,7 +6,7 @@
 
 **ECS → Task definitions → Create new task definition → Create new task definition with JSON**을 엽니다. 실습 1·3에서 출력한 JSON을 붙여넣고 등록합니다. 이미 만든 Service의 DB 설정을 바꾸는 2A·2B는 [3번](#3-기존-service-갱신)부터 진행합니다.
 
-JSON에서 이미지 주소, `8080` 컨테이너 포트, `executionRoleArn`(ECS가 이미지를 받고 로그·Secret을 읽는 역할)을 확인합니다. 실습 3의 JSON에서는 DB 연결 URL과 `DB_PASSWORD` Secret 참조도 확인합니다. 등록이 끝나면 [Service 생성](#2-service-생성)으로 갑니다.
+JSON에서 이미지 주소, `8080` 컨테이너 포트, `executionRoleArn`(ECS가 이미지를 받고 로그·Secret을 읽는 역할)을 확인합니다. EC2용 JSON의 Task 메모리는 **768 MiB**입니다. 실습 3의 Fargate용 JSON에서는 **1024 MiB**, DB 연결 URL, `DB_PASSWORD` Secret 참조를 확인합니다. 등록이 끝나면 [Service 생성](#2-service-생성)으로 갑니다.
 
 ## 2. Service 생성
 
@@ -32,6 +32,8 @@ Service가 준비되면 Task 한 개가 `Running`이며 대상 그룹에서 `Hea
 1. **ECS → Task definitions**에서 기존 `<클러스터>-ec2`를 엽니다. 현재 사용 중인 리비전을 선택하고 **Create new revision → Create new revision with JSON**을 누릅니다.
 2. JSON 편집기의 내용을 2A 또는 2B에서 출력한 **Task Definition JSON 전체**로 교체합니다. `family`가 기존 `<클러스터>-ec2`인지 확인합니다. `DB_URL`에는 이번 단계의 DB 주소가, `DB_PASSWORD`에는 앱 Secret 참조가 들어 있는지 확인한 뒤 **Create**를 누릅니다.
 3. 리비전 목록에서 새 번호를 확인합니다. 예를 들어 `sesac-d3-ec2:2` 다음에 `sesac-d3-ec2:3`이 생겼다면 아래에서 `3`을 선택합니다. [AWS의 Task Definition 리비전 등록 안내](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/update-task-definition-console-v2.html)
+
+이전에 만든 EC2 Service에서 메모리만 줄일 때는 현재 리비전의 JSON에서 최상위 `"memory"` 값을 `"768"`로 바꿔 새 리비전을 등록합니다. 이후 아래에서 Service에 적용합니다.
 
 ### 기존 EC2 Service에 적용
 

@@ -8,7 +8,7 @@
 | 블루그린 | 두 환경을 준비한 뒤 새 환경으로 요청 전환 |
 | 카나리 | 일부 요청부터 새 버전에 보내고 관측하며 비중 확대 |
 
-**ECS on EC2와 ECS on Fargate 모두** ECS Service의 롤링 전략을 사용할 수 있습니다. 2B의 목표 Task는 1개이고 교체 중에는 최대 2개까지 실행합니다. EC2 호스트에 두 Task를 함께 띄울 자원이 있어야 합니다. 교체 중 두 앱이 같은 RDS를 사용합니다.
+**ECS on EC2와 ECS on Fargate 모두** ECS Service의 롤링 전략을 사용할 수 있습니다. 2B의 목표 Task는 1개이고 교체 중에는 최대 2개까지 실행합니다. EC2의 Task당 메모리 설정은 768 MiB입니다. `t3.small` 호스트에서 두 Task가 함께 실행되는 동안 ECS는 총 1536 MiB를 할당합니다. 교체 중 두 앱이 같은 RDS를 사용합니다.
 
 ## 1. 기존 리비전 기록과 연속 조회
 
@@ -25,7 +25,7 @@ python3 "$LAB/observe-release.py" "$APP_URL"
 
 ## 2. main에 반영하고 자동배포 관찰
 
-**GitHub 웹의 내 실습 저장소**에서 [DemoController.java](../../backend/src/main/java/kr/ssac/infra/DemoController.java)의 인사말을 `Hello, SESAC! rolling-v2`로 바꾸고 `main`에 반영합니다. **Actions → 03 · ECS release**에서 ECR 게시와 Service 갱신이 시작되는 것을 확인합니다.
+**GitHub 웹의 내 실습 저장소**에서 [DemoController.java](../../backend/src/main/java/kr/ssac/infra/DemoController.java)의 인사말 버전 숫자를 올립니다. 예를 들어 `Hello, SESAC! v3`를 `Hello, SESAC! v4`로 바꾸고 `main`에 반영합니다. **Actions → 03 · ECS release**에서 ECR 게시와 Service 갱신이 시작되는 것을 확인합니다.
 
 **ECS 콘솔의 Deployments / Tasks**에서 새 Task가 준비되는 동안 기존 Task가 계속 실행되는지 봅니다. **EC2 → Target Groups → EC2용 대상 그룹 → Targets**에서 새 대상의 `Healthy`, 기존 대상의 `Draining`(진행 중인 요청이 끝나기를 기다리는 상태)을 관찰합니다.
 

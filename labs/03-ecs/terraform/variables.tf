@@ -54,7 +54,7 @@ variable "db_secret_arn" {
 
 variable "ecs_instance_type" {
   type    = string
-  default = "t3.medium"
+  default = "t3.small"
 }
 
 variable "rds_instance_class" {
