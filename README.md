@@ -6,7 +6,7 @@
 |---|---|
 | 1회차 | [학생 실습 시작 · Vercel·Supabase → EC2 → PostgreSQL → CI/CD](labs/01-ec2/README.md) |
 | 2회차 | [학생 실습 시작 · PostgreSQL → Dockerfile·Jib → Compose → EC2 자동배포](labs/02-docker/README.md) |
-| 3회차 | ECS 배포와 CI/CD, DB 분리, IaC·Compose·Kubernetes 확장 |
+| 3회차 | [학생 실습 시작 · ECS on EC2 → DB 전환 → 롤링 → Fargate → Terraform](labs/03-ecs/README.md) |
 
 - [frontend/](frontend/): 정적 HTML·JS. Vercel에서는 Supabase를 호출하고, Spring JAR 안에서는 같은 서버의 API를 호출합니다.
 - [backend/](backend/): Java 21 + Spring Boot. Gradle이 화면을 JAR에 포함합니다. `/` 화면, `/api/hello` 인사말, `/health` 상태, `/version` 커밋, PostgreSQL 프로필의 `/api/messages`.
